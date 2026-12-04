@@ -65,10 +65,9 @@ export const PhaseOutChartSvg: React.FC<PhaseOutChartSvgProps> = ({
       <svg
         viewBox={`0 0 ${width} ${height}`}
         width="100%"
-        height="auto"
         role="img"
         aria-label="2026-2034 EU CBAM Free-Allocation Phase-Out Financial Exposure Chart"
-        style={{ display: "block" }}
+        style={{ display: "block", width: "100%", height: "auto" }}
       >
         {/* Horizontal gridlines */}
         {yTicks.map((tick, idx) => {

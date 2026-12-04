@@ -83,6 +83,44 @@ select {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.brand-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-well);
+}
+
+.lang-btn {
+  border: none;
+  border-right: 1px solid var(--border-hairline);
+  background: transparent;
+  padding: 2px 9px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lang-btn:last-child {
+  border-right: none;
+}
+
+.lang-btn.active {
+  background: var(--emerald);
+  color: #ffffff;
 }
 
 .brand-eyebrow {
@@ -157,7 +195,7 @@ select {
   color: var(--emerald);
 }
 
-/* Workbench Tabs Bar */
+/* Workbench Tabs Bar — Single-Row 4-Column Architectural Strip */
 .tabs-bar {
   background: var(--bg-paper);
   border-bottom: 1px solid var(--border-hairline);
@@ -167,8 +205,8 @@ select {
 .tabs-inner {
   max-width: 1480px;
   margin: 0 auto;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
 }
 
@@ -176,15 +214,24 @@ select {
   appearance: none;
   background: transparent;
   border: none;
+  border-right: 1px solid var(--border-hairline);
   border-bottom: 2px solid transparent;
-  padding: 14px 20px;
+  padding: 13px 12px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--ink-secondary);
   cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.tab-btn:last-child {
+  border-right: none;
 }
 
 .tab-btn:hover {
@@ -203,6 +250,7 @@ select {
   flex: 1;
   max-width: 1480px;
   width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: 22px 28px 40px;
   display: flex;
@@ -214,6 +262,15 @@ select {
 .ledger-sheet {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-scroll-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sheet-header {
@@ -342,12 +399,14 @@ select {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .control-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .control-row {
@@ -355,6 +414,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
 }
 
 .control-label {
@@ -364,6 +424,7 @@ select {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-secondary);
+  min-width: 0;
 }
 
 .control-value {
@@ -371,11 +432,13 @@ select {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .preset-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -725,6 +788,12 @@ input[type="range"] {
 }
 
 /* Formula Banner */
+.globe-corridor-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
 .formula-strip {
   background: var(--bg-well);
   border: 1px solid var(--border-hairline);
@@ -736,6 +805,8 @@ input[type="range"] {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 10px;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 /* Code / JSON-LD / XML Preview */
@@ -825,7 +896,7 @@ input[type="range"] {
 
 @media (max-width: 1120px) {
   .grid-workbench-1 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .grid-4-kpi {
@@ -833,21 +904,117 @@ input[type="range"] {
   }
 
   .grid-2-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tabs-inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tab-btn {
+    border-bottom: 1px solid var(--border-hairline);
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  .tab-btn:nth-child(2n) {
+    border-right: none;
+  }
+
+  .tab-btn.active {
+    border-bottom: 2px solid var(--emerald);
   }
 }
 
 @media (max-width: 680px) {
   .masthead,
   .tabs-bar,
-  .workspace-main {
-    padding-left: 14px;
-    padding-right: 14px;
+  .workspace-main,
+  .site-footer {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .sheet-header {
+    padding: 12px;
+  }
+
+  .sheet-body {
+    padding: 12px;
+  }
+
+  .masthead-telemetry {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .telemetry-chip {
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .telemetry-chip-value {
+    font-size: 13px;
   }
 
   .grid-4-kpi,
   .grid-3-kpi,
   .merkle-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seg-btn {
+    padding: 7px 6px;
+    font-size: 10px;
+  }
+
+  /* On mobile, stack Globe HUD cleanly above & below canvas so 3D Earth stays 100% unobstructed */
+  .globe-stage {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .globe-canvas-host {
+    order: 2;
+    height: 300px;
+  }
+
+  .globe-overlay-top {
+    order: 1;
+    position: static;
+    padding: 10px 12px;
+    background: #f8faf7;
+    border-bottom: 1px solid var(--border-hairline);
+    pointer-events: auto;
+  }
+
+  .globe-overlay-bottom {
+    order: 3;
+    position: static;
+    padding: 10px 12px;
+    background: #f8faf7;
+    border-top: 1px solid var(--border-hairline);
+    pointer-events: auto;
+  }
+
+  .globe-camera-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .globe-cam-btn {
+    padding: 6px 4px;
+    font-size: 9px;
+    text-align: center;
+  }
+
+  .globe-hud-box,
+  .globe-legend {
+    width: 100%;
+    background: var(--bg-sheet);
   }
 }

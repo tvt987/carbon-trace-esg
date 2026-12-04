@@ -116,4 +116,68 @@ public sealed class ApiIntegrationTests(WebApplicationFactory<Program> factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task OriginsEndpoint_ReturnsAllTenProfilesAndFiltersByCommodityFamily()
+    {
+        var allResp = await _client.GetAsync("/api/v1/cbam/origins");
+        Assert.Equal(HttpStatusCode.OK, allResp.StatusCode);
+        using var allDoc = JsonDocument.Parse(await allResp.Content.ReadAsStringAsync());
+        Assert.Equal(10, allDoc.RootElement.GetProperty("origins").GetArrayLength());
+
+        var steelResp = await _client.GetAsync("/api/v1/cbam/origins?family=steel");
+        Assert.Equal(HttpStatusCode.OK, steelResp.StatusCode);
+        using var steelDoc = JsonDocument.Parse(await steelResp.Content.ReadAsStringAsync());
+        Assert.Equal(5, steelDoc.RootElement.GetProperty("origins").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task SupplierBenchmarkEndpoint_ReturnsFiveOriginMatrixAndVietnamEtsRetention()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/cbam/supplier-benchmark", new SupplierBenchmarkRequest(
+            CommodityFamily: "steel",
+            Tonnes: 10000,
+            ReportingYear: 2026,
+            DataReportingMode: "actual",
+            EuEtsPriceEur: 75.36,
+            VietnamEtsPriceEurPerTco2: 45.0,
+            MaritimeRoute: "suez",
+            VesselSpeedKnots: 18.0));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<SupplierBenchmarkResult>();
+        Assert.NotNull(result);
+        Assert.Equal(5, result!.Origins.Count);
+        Assert.Equal(281340.00, result.VietnamDomesticRevenueRetainedEur);
+        Assert.Equal(189810.72, result.VietnamNetEuCbamTariffEur);
+        Assert.Equal(64, result.BenchmarkAuditDigest.Length);
+    }
+
+    [Fact]
+    public async Task SupplierBenchmarkEndpoint_CapsForeignCarbonCreditAtGrossCbamLiability()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/cbam/supplier-benchmark", new SupplierBenchmarkRequest(
+            CommodityFamily: "steel",
+            Tonnes: 10000,
+            ReportingYear: 2026,
+            EuEtsPriceEur: 75.36,
+            VietnamEtsPriceEurPerTco2: 110.0));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<SupplierBenchmarkResult>();
+        Assert.NotNull(result);
+        Assert.True(result!.VietnamCreditCappedAtGrossCbam);
+        Assert.Equal(result.VietnamGrossCbamLiabilityEur, result.VietnamArt9CreditEur);
+        Assert.Equal(0.0, result.VietnamNetEuCbamTariffEur);
+    }
+
+    [Fact]
+    public async Task SupplierBenchmarkEndpoint_Returns400OnInvalidCommodityFamily()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/cbam/supplier-benchmark", new SupplierBenchmarkRequest(
+            CommodityFamily: "plastics",
+            Tonnes: 10000));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

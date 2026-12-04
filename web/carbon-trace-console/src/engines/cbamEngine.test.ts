@@ -4,13 +4,19 @@ import {
   COMMODITY_CATALOG,
   EU_ETS_REFERENCE_PRICES,
   PHASE_OUT_SCHEDULE,
+  SUPPLIER_ORIGIN_CATALOG,
+  benchmarkSuppliers,
+  buildCustomsBrokerCsv,
+  buildCustomsBrokerJson,
   calculateCbam,
   forecastPhaseOut,
   getDefaultMarkupFactor,
+  getSupplierOriginsForFamily,
   issueDigitalProductPassport,
   optimizeSupplyChain,
   resolveImoCiiRating
 } from "./cbamEngine";
+import { TRANSLATIONS } from "../i18n/translations";
 
 describe("FIPS 180-4 SHA-256 Implementation", () => {
   it("matches NIST test vector for empty string", () => {
@@ -515,5 +521,264 @@ describe("EU Digital Product Passport (JSON-LD) & Cryptographic Provenance", () 
     expect(() =>
       calculateCbam({ ...canonicalCalc, vesselSpeedKnots: 30 })
     ).toThrow(/vesselSpeedKnots/i);
+  });
+});
+
+describe("Multi-Origin Supplier Benchmark & Vietnam Pilot Domestic ETS Offset (v2.0)", () => {
+  const canonicalBenchReq = {
+    commodityFamily: "steel" as const,
+    tonnes: 10000,
+    reportingYear: 2026,
+    dataReportingMode: "actual" as const,
+    euEtsPriceEur: 75.36,
+    vietnamEtsPriceEurPerTco2: 18.0,
+    maritimeRoute: "suez" as const,
+    vesselSpeedKnots: 18.0
+  };
+
+  it("exposes 10 supplier origin profiles across steel (CN 7208) and aluminium (CN 7601)", () => {
+    expect(SUPPLIER_ORIGIN_CATALOG).toHaveLength(10);
+    expect(getSupplierOriginsForFamily("steel")).toHaveLength(5);
+    expect(getSupplierOriginsForFamily("aluminium")).toHaveLength(5);
+  });
+
+  it("evaluates all 5 export origins with deterministic landed-cost ranks 1..5", () => {
+    const res = benchmarkSuppliers(canonicalBenchReq);
+    expect(res.cnCode).toBe("7208");
+    expect(res.origins.map((o) => o.originId)).toEqual([
+      "vietnam",
+      "india-bf-bof",
+      "turkey-eaf",
+      "china-coal",
+      "norway-hydro"
+    ]);
+    expect([...res.origins.map((o) => o.landedCostRank)].sort()).toEqual([1, 2, 3, 4, 5]);
+    const rank1 = res.origins.find((o) => o.landedCostRank === 1)!;
+    expect(res.lowestLandedCostOriginId).toBe(rank1.originId);
+  });
+
+  it("transfers EUR 1-for-1 from EU CBAM border tariff to Vietnam ETS (€8 -> €45/t) with zero Rotterdam landed-cost increase", () => {
+    const vn0 = benchmarkSuppliers({ ...canonicalBenchReq, vietnamEtsPriceEurPerTco2: 0 });
+    const vn8 = benchmarkSuppliers({ ...canonicalBenchReq, vietnamEtsPriceEurPerTco2: 8 });
+    const vn45 = benchmarkSuppliers({ ...canonicalBenchReq, vietnamEtsPriceEurPerTco2: 45 });
+
+    expect(vn0.vietnamGrossCbamLiabilityEur).toBe(471150.72);
+    expect(vn0.vietnamDomesticRevenueRetainedEur).toBe(0);
+    expect(vn0.vietnamNetEuCbamTariffEur).toBe(471150.72);
+
+    expect(vn8.vietnamDomesticRevenueRetainedEur).toBe(50016);
+    expect(vn8.vietnamArt9CreditEur).toBe(50016);
+    expect(vn8.vietnamNetEuCbamTariffEur).toBe(421134.72);
+    expect(vn8.vietnamCreditCappedAtGrossCbam).toBe(false);
+
+    expect(vn45.vietnamDomesticRevenueRetainedEur).toBe(281340);
+    expect(vn45.vietnamArt9CreditEur).toBe(281340);
+    expect(vn45.vietnamNetEuCbamTariffEur).toBe(189810.72);
+    expect(vn45.vietnamRetentionShareOfGrossPct).toBeCloseTo(59.71, 2);
+
+    const landed0 = vn0.origins.find((o) => o.isVietnamOrigin)!.totalLandedCostPerTonneEur;
+    const landed8 = vn8.origins.find((o) => o.isVietnamOrigin)!.totalLandedCostPerTonneEur;
+    const landed45 = vn45.origins.find((o) => o.isVietnamOrigin)!.totalLandedCostPerTonneEur;
+    expect(landed8).toBe(landed0);
+    expect(landed45).toBe(landed0);
+  });
+
+  it("caps Article 9 foreign carbon price deduction at gross CBAM liability when VN-ETS exceeds EU ETS", () => {
+    const capped = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      vietnamEtsPriceEurPerTco2: 95
+    });
+    const vn = capped.origins.find((o) => o.isVietnamOrigin)!;
+
+    expect(capped.vietnamCreditCappedAtGrossCbam).toBe(true);
+    expect(vn.isCreditCappedAtGrossCbam).toBe(true);
+    expect(vn.art9CarbonCreditEur).toBe(vn.grossCbamLiabilityEur);
+    expect(vn.art9CarbonCreditEur).toBeLessThanOrEqual(vn.grossCbamLiabilityEur);
+    expect(vn.netEuCbamTariffEur).toBe(0);
+    expect(vn.netCertificatesOwed).toBe(0);
+    expect(vn.domesticRetentionShareOfGrossPct).toBe(100);
+  });
+
+  it("grants EEA-linked Norway Hydro zero net EU CBAM border tariff across 2026-2034", () => {
+    for (const year of [2026, 2030, 2034]) {
+      const steel = benchmarkSuppliers({ ...canonicalBenchReq, reportingYear: year });
+      const alu = benchmarkSuppliers({
+        ...canonicalBenchReq,
+        commodityFamily: "aluminium",
+        reportingYear: year
+      });
+      const noSteel = steel.origins.find((o) => o.originId === "norway-hydro")!;
+      const noAlu = alu.origins.find((o) => o.originId === "norway-hydro")!;
+      expect(noSteel.isEeaLinkedEts).toBe(true);
+      expect(noSteel.netEuCbamTariffEur).toBe(0);
+      expect(noAlu.netEuCbamTariffEur).toBe(0);
+    }
+  });
+
+  it("quantifies Vietnam net CBAM savings vs India BF-BOF and China Coal under pilot VN-ETS", () => {
+    const res = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      vietnamEtsPriceEurPerTco2: 25
+    });
+    expect(res.vietnamNetCbamSavingsVsIndiaEur).toBeGreaterThan(400_000);
+    expect(res.vietnamNetCbamSavingsVsChinaEur).toBeGreaterThan(200_000);
+  });
+
+  it("evaluates Aluminium (CN 7601) 5-origin arbitrage and Vietnam ETS retention", () => {
+    const res = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      commodityFamily: "aluminium",
+      euEtsPriceEur: 82.32,
+      vietnamEtsPriceEurPerTco2: 30
+    });
+    expect(res.cnCode).toBe("7601");
+    expect(res.origins).toHaveLength(5);
+    expect(res.vietnamGrossCbamLiabilityEur).toBeGreaterThan(0);
+    expect(res.vietnamDomesticRevenueRetainedEur).toBeGreaterThan(50_000);
+    expect(res.vietnamNetEuCbamTariffEur).toBeLessThan(res.vietnamGrossCbamLiabilityEur);
+  });
+
+  it("applies Cape of Good Hope distance and freight surcharges only to Suez-dependent Asian corridors", () => {
+    const suez = benchmarkSuppliers({ ...canonicalBenchReq, maritimeRoute: "suez" });
+    const cape = benchmarkSuppliers({ ...canonicalBenchReq, maritimeRoute: "cape" });
+
+    const vnSuez = suez.origins.find((o) => o.originId === "vietnam")!;
+    const vnCape = cape.origins.find((o) => o.originId === "vietnam")!;
+    const trSuez = suez.origins.find((o) => o.originId === "turkey-eaf")!;
+    const trCape = cape.origins.find((o) => o.originId === "turkey-eaf")!;
+    const noSuez = suez.origins.find((o) => o.originId === "norway-hydro")!;
+    const noCape = cape.origins.find((o) => o.originId === "norway-hydro")!;
+
+    expect(vnCape.effectiveSeaDistanceNm).toBeGreaterThan(vnSuez.effectiveSeaDistanceNm * 1.33);
+    expect(vnCape.seaFreightCostPerTonneEur).toBeGreaterThan(vnSuez.seaFreightCostPerTonneEur * 1.27);
+    expect(trCape.effectiveSeaDistanceNm).toBe(trSuez.effectiveSeaDistanceNm);
+    expect(trCape.seaFreightCostPerTonneEur).toBe(trSuez.seaFreightCostPerTonneEur);
+    expect(noCape.effectiveSeaDistanceNm).toBe(noSuez.effectiveSeaDistanceNm);
+  });
+
+  it("escalates 5-origin gross CBAM under IR (EU) 2026/1740 default penalty regime (+10%/+20%/+30%)", () => {
+    const d2026 = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      reportingYear: 2026,
+      dataReportingMode: "default"
+    });
+    const d2027 = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      reportingYear: 2027,
+      dataReportingMode: "default"
+    });
+    const d2028 = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      reportingYear: 2028,
+      dataReportingMode: "default"
+    });
+
+    expect(d2026.defaultMarkupFactor).toBe(1.1);
+    expect(d2027.defaultMarkupFactor).toBe(1.2);
+    expect(d2028.defaultMarkupFactor).toBe(1.3);
+    expect(d2028.vietnamGrossCbamLiabilityEur).toBeGreaterThan(d2027.vietnamGrossCbamLiabilityEur);
+    expect(d2027.vietnamGrossCbamLiabilityEur).toBeGreaterThan(d2026.vietnamGrossCbamLiabilityEur);
+  });
+
+  it("amplifies Vietnam domestic ETS revenue retention across 2026 -> 2030 -> 2034 free-allocation cliff", () => {
+    const y2026 = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      reportingYear: 2026,
+      vietnamEtsPriceEurPerTco2: 45
+    });
+    const y2030 = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      reportingYear: 2030,
+      vietnamEtsPriceEurPerTco2: 45
+    });
+    const y2034 = benchmarkSuppliers({
+      ...canonicalBenchReq,
+      reportingYear: 2034,
+      vietnamEtsPriceEurPerTco2: 45
+    });
+
+    expect(y2030.vietnamDomesticRevenueRetainedEur).toBeGreaterThan(
+      y2026.vietnamDomesticRevenueRetainedEur * 1.9
+    );
+    expect(y2034.vietnamDomesticRevenueRetainedEur).toBeGreaterThan(
+      y2030.vietnamDomesticRevenueRetainedEur * 1.5
+    );
+  });
+
+  it("produces deterministic 64-char SHA-256 benchmarkAuditDigest sensitive to any parameter shift", () => {
+    const run1 = benchmarkSuppliers(canonicalBenchReq);
+    const run2 = benchmarkSuppliers(canonicalBenchReq);
+    const run45 = benchmarkSuppliers({ ...canonicalBenchReq, vietnamEtsPriceEurPerTco2: 45 });
+
+    expect(run1.benchmarkAuditDigest).toHaveLength(64);
+    expect(run1.benchmarkAuditDigest).toBe(run2.benchmarkAuditDigest);
+    expect(run1.benchmarkAuditDigest).not.toBe(run45.benchmarkAuditDigest);
+    // Exact bit-for-bit cross-runtime SHA-256 parity with .NET 10 SupplierBenchmarkEngine
+    expect(run1.benchmarkAuditDigest).toBe(
+      "c16ecd3c8109861930e27cf5cf342d4b3e00f38be176aedce6c0a4d160aa5ec7"
+    );
+  });
+
+  it("rejects invalid supplier benchmark domain parameters cleanly", () => {
+    expect(() =>
+      benchmarkSuppliers({ ...canonicalBenchReq, tonnes: 0 })
+    ).toThrow(/tonnes/i);
+    expect(() =>
+      benchmarkSuppliers({ ...canonicalBenchReq, reportingYear: 2025 })
+    ).toThrow(/reportingYear/i);
+    expect(() =>
+      benchmarkSuppliers({ ...canonicalBenchReq, vietnamEtsPriceEurPerTco2: -1 })
+    ).toThrow(/vietnamEtsPriceEurPerTco2/i);
+    expect(() =>
+      benchmarkSuppliers({ ...canonicalBenchReq, euEtsPriceEur: 20 })
+    ).toThrow(/euEtsPriceEur/i);
+  });
+
+  it("exports UTF-8 BOM RFC 4180 Customs Broker CSV with all 5 origins, EORI, and SHA-256 digest", () => {
+    const res = benchmarkSuppliers(canonicalBenchReq);
+    const csv = buildCustomsBrokerCsv(res, "NL821495023B01");
+
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    const lines = csv.slice(1).split("\n");
+    expect(lines).toHaveLength(6); // header + 5 origins
+    expect(lines[0]).toContain("OriginId,OriginName");
+    expect(lines[1]).toContain("vietnam");
+    expect(lines[1]).toContain("NL821495023B01");
+    expect(lines[1]).toContain(res.benchmarkAuditDigest);
+  });
+
+  it("exports structured Customs Broker JSON declaration with Vietnam fiscal retention summary", () => {
+    const res = benchmarkSuppliers({ ...canonicalBenchReq, vietnamEtsPriceEurPerTco2: 45 });
+    const raw = buildCustomsBrokerJson(res, "NL821495023B01", "EU-CBAM-VER-2026-DE-091");
+    const parsed = JSON.parse(raw);
+
+    expect(parsed.schema).toBe("urn:eu:cbam:customs-broker-declaration:2026:v2");
+    expect(parsed.importerEori).toBe("NL821495023B01");
+    expect(parsed.originComparisons).toHaveLength(5);
+    expect(parsed.vietnamFiscalRetentionSummary.domesticRevenueRetainedInVietnamEur).toBe(281340);
+    expect(parsed.cryptographicAudit.benchmarkAuditDigest).toBe(res.benchmarkAuditDigest);
+  });
+});
+
+describe("Bilingual EN / VI Translation Completeness & Zero-Emoji Discipline", () => {
+  it("maintains 100% key parity between EN and VI bundles with non-empty strings", () => {
+    const enKeys = Object.keys(TRANSLATIONS.en).sort();
+    const viKeys = Object.keys(TRANSLATIONS.vi).sort();
+    expect(viKeys).toEqual(enKeys);
+    for (const key of enKeys) {
+      const enVal = TRANSLATIONS.en[key as keyof typeof TRANSLATIONS.en];
+      const viVal = TRANSLATIONS.vi[key as keyof typeof TRANSLATIONS.vi];
+      expect(enVal.trim().length).toBeGreaterThan(0);
+      expect(viVal.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("enforces zero emoji glyphs across EN and VI translation bundles", () => {
+    const emojiPattern = /\p{Extended_Pictographic}/u;
+    for (const bundle of [TRANSLATIONS.en, TRANSLATIONS.vi]) {
+      for (const value of Object.values(bundle)) {
+        expect(emojiPattern.test(value)).toBe(false);
+      }
+    }
   });
 });

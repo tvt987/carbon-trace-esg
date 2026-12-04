@@ -4,13 +4,15 @@ import {
   CbamCalculationResult,
   CommodityProfile
 } from "../engines/cbamEngine";
+import { TRANSLATIONS, TranslationBundle } from "../i18n/translations";
 
-export type GlobeCameraPreset = "CORRIDOR" | "EU_BORDER" | "POLAR";
+export type GlobeCameraPreset = "CORRIDOR" | "VIETNAM" | "EU_BORDER" | "POLAR";
 
 interface SupplyChainGlobe3DProps {
   profile: CommodityProfile;
   result: CbamCalculationResult;
   renewablePpaPct: number;
+  t?: TranslationBundle;
 }
 
 const GLOBE_RADIUS = 2.0;
@@ -189,6 +191,8 @@ function getCameraTargetSpherical(preset: GlobeCameraPreset): {
   distance: number;
 } {
   switch (preset) {
+    case "VIETNAM":
+      return { lat: 16, lon: 106, distance: 4.1 };
     case "EU_BORDER":
       return { lat: 46, lon: 10, distance: 4.15 };
     case "POLAR":
@@ -211,7 +215,8 @@ function supportsWebGL(): boolean {
 export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
   profile,
   result,
-  renewablePpaPct
+  renewablePpaPct,
+  t = TRANSLATIONS.en
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [cameraPreset, setCameraPreset] = useState<GlobeCameraPreset>("CORRIDOR");
@@ -719,19 +724,20 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
       <div className="globe-overlay-top">
         <div className="globe-hud-box">
           <span className="sheet-kicker">
-            3D GEODESIC CORRIDOR // {result.maritimeRoute.toUpperCase()} ROUTE
+            {t.globeCorridorPrefix} // {result.maritimeRoute.toUpperCase()}
           </span>
-          <span className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
-            {profile.oreOriginName} -&gt; {profile.smelterHubName} -&gt; Rotterdam EU Border
+          <span className="mono globe-corridor-text">
+            {profile.oreOriginName} -&gt; {profile.smelterHubName} -&gt; Rotterdam EU
           </span>
         </div>
 
         <div className="globe-camera-group" role="group" aria-label="Camera Presets">
           {(
             [
-              ["CORRIDOR", "TRADE CORRIDOR"],
-              ["EU_BORDER", "EU BORDER"],
-              ["POLAR", "POLAR"]
+              ["CORRIDOR", t.globeCamCorridor],
+              ["VIETNAM", t.globeCamVietnam],
+              ["EU_BORDER", t.globeCamEuBorder],
+              ["POLAR", t.globeCamPolar]
             ] as const
           ).map(([id, label]) => (
             <button
@@ -750,23 +756,23 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
         <div className="globe-legend">
           <span className="legend-item">
             <span className="legend-swatch" style={{ background: "#065f46" }} />
-            LOW CARBON (GREEN EAF / PPA)
+            {t.globeLegendLow}
           </span>
           <span className="legend-item">
             <span className="legend-swatch" style={{ background: "#c2410c" }} />
-            HIGH CARBON / DEFAULT PENALTY
+            {t.globeLegendHigh}
           </span>
           <span className="legend-item">
             <span className="legend-swatch" style={{ background: routeColorHex }} />
-            ACTIVE CORRIDOR INTENSITY: {result.totalCradleToBorderPerTonne.toFixed(2)} tCO2e/t
+            {t.globeLegendActive} {result.totalCradleToBorderPerTonne.toFixed(2)} tCO2e/t
           </span>
         </div>
 
         <div className="globe-hud-box">
-          <span className="sheet-kicker">MARITIME TELEMETRY (DRAG TO ORBIT / WHEEL ZOOM)</span>
+          <span className="sheet-kicker">{t.globeTelemetryHint}</span>
           <span className="mono" style={{ fontSize: 11, fontWeight: 600 }}>
             {result.effectiveSeaDistanceNm.toLocaleString("en-US")} nm | {result.vesselSpeedKnots.toFixed(1)} kn |{" "}
-            {result.transitDays.toFixed(1)} days | IMO CII {result.imoCiiRating}
+            {result.transitDays.toFixed(1)} d | IMO CII {result.imoCiiRating}
           </span>
         </div>
       </div>

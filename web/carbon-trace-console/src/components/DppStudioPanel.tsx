@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { DigitalProductPassport } from "../engines/cbamEngine";
 import { sha256Hex } from "../engines/sha256";
+import { TRANSLATIONS, TranslationBundle } from "../i18n/translations";
 
 interface DppStudioPanelProps {
   passport: DigitalProductPassport;
@@ -10,6 +11,7 @@ interface DppStudioPanelProps {
   onChangeImporterEori: (val: string) => void;
   onChangeInstallationId: (val: string) => void;
   onChangeVerifierId: (val: string) => void;
+  t?: TranslationBundle;
 }
 
 function triggerDownload(filename: string, content: string, mimeType: string): void {
@@ -31,7 +33,8 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
   verifierAccreditationId,
   onChangeImporterEori,
   onChangeInstallationId,
-  onChangeVerifierId
+  onChangeVerifierId,
+  t = TRANSLATIONS.en
 }) => {
   const [payloadView, setPayloadView] = useState<"jsonld" | "xml">("jsonld");
   const [copiedBanner, setCopiedBanner] = useState<string | null>(null);
@@ -131,12 +134,12 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
       <div className="ledger-sheet">
         <div className="sheet-header">
           <div className="sheet-title-group">
-            <span className="sheet-kicker">EU ESPR &amp; CBAM REGISTRY PROVENANCE CREDENTIAL</span>
-            <h2 className="sheet-title">Digital Product Passport (W3C Verifiable JSON-LD)</h2>
+            <span className="sheet-kicker">{t.p3Kicker}</span>
+            <h2 className="sheet-title">{t.p3Title}</h2>
           </div>
           <div className="quick-scenario-bar">
             <button type="button" className="action-btn primary" onClick={handleVerifyMerkle}>
-              VERIFY SHA-256 MERKLE PROOF
+              {t.p3VerifyMerkle}
             </button>
             <button
               type="button"
@@ -149,7 +152,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
                 )
               }
             >
-              EXPORT .JSONLD
+              {t.p3ExportJsonLd}
             </button>
             <button
               type="button"
@@ -162,7 +165,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
                 )
               }
             >
-              EXPORT CBAM QUARTERLY XML
+              {t.p3ExportXml}
             </button>
           </div>
         </div>
@@ -171,7 +174,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
           <div className="grid-3-kpi" style={{ marginBottom: 14 }}>
             <div className="control-group">
               <label className="control-label" htmlFor="eori-input">
-                Authorized Declarant EORI
+                {t.p3DeclarantEori}
               </label>
               <input
                 id="eori-input"
@@ -183,7 +186,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
             </div>
             <div className="control-group">
               <label className="control-label" htmlFor="inst-input">
-                Third-Country Installation ID
+                {t.p3InstallationId}
               </label>
               <input
                 id="inst-input"
@@ -195,7 +198,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
             </div>
             <div className="control-group">
               <label className="control-label" htmlFor="ver-input">
-                Accredited EU Verifier ID
+                {t.p3VerifierId}
               </label>
               <input
                 id="ver-input"
@@ -230,10 +233,10 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
         <div className="ledger-sheet">
           <div className="sheet-header">
             <div className="sheet-title-group">
-              <span className="sheet-kicker">CRYPTOGRAPHIC SEAL // DETERMINISTIC 25x25 MATRIX</span>
-              <h3 className="sheet-title">Customs QR Stamp &amp; 4-Leaf SHA-256 Merkle Tree</h3>
+              <span className="sheet-kicker">{t.p3QrKicker}</span>
+              <h3 className="sheet-title">{t.p3QrTitle}</h3>
             </div>
-            <span className="status-badge emerald">SHA-256 SEALED</span>
+            <span className="status-badge emerald">{t.p3SealedBadge}</span>
           </div>
 
           <div className="sheet-body">
@@ -281,21 +284,21 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
                 </svg>
               </div>
 
-              <div style={{ flex: 1, minWidth: 210, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 180, display: "flex", flexDirection: "column", gap: 8 }}>
                 <div>
-                  <div className="kpi-label">PASSPORT URN IDENTIFIER</div>
+                  <div className="kpi-label">{t.p3PassportUrn}</div>
                   <div className="mono" style={{ fontSize: 12, fontWeight: 700, wordBreak: "break-all" }}>
                     {passport.id}
                   </div>
                 </div>
                 <div>
-                  <div className="kpi-label">QR PAYLOAD URI</div>
+                  <div className="kpi-label">{t.p3QrPayload}</div>
                   <div className="mono" style={{ fontSize: 11, color: "#475569", wordBreak: "break-all" }}>
                     {passport.qrMatrix.payload}
                   </div>
                 </div>
                 <div>
-                  <div className="kpi-label">ISSUER DID / METHODOLOGY</div>
+                  <div className="kpi-label">{t.p3IssuerDid}</div>
                   <div className="mono" style={{ fontSize: 11, color: "#065f46", fontWeight: 600 }}>
                     {passport.issuer} // {passport.calculation.dataReportingMode.toUpperCase()}
                   </div>
@@ -315,7 +318,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
 
             <div className="merkle-root-box">
               <span className="kpi-label" style={{ color: "#065f46" }}>
-                MERKLE ROOT (SHA-256(BRANCH_LEFT : BRANCH_RIGHT))
+                {t.p3MerkleRootLabel}
               </span>
               <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, wordBreak: "break-all" }}>
                 {passport.merkleProvenance.merkleRoot}
@@ -328,11 +331,9 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
         <div className="ledger-sheet">
           <div className="sheet-header">
             <div className="sheet-title-group">
-              <span className="sheet-kicker">MACHINE-READABLE REGULATORY ARTIFACTS</span>
+              <span className="sheet-kicker">{t.p3ArtifactsKicker}</span>
               <h3 className="sheet-title">
-                {payloadView === "jsonld"
-                  ? "W3C Verifiable Credential (JSON-LD)"
-                  : "EU CBAM Quarterly Declaration (XML)"}
+                {payloadView === "jsonld" ? t.p3JsonLdTitle : t.p3XmlTitle}
               </h3>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -353,7 +354,7 @@ export const DppStudioPanel: React.FC<DppStudioPanelProps> = ({
                 </button>
               </div>
               <button type="button" className="action-btn small" onClick={handleCopyActive}>
-                {copiedBanner ?? "COPY"}
+                {copiedBanner ?? t.p3Copy}
               </button>
             </div>
           </div>

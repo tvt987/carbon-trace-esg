@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: CarbonTrace ESG — EU CBAM 2026 Definitive Carbon Ledger & DPP API
-  version: 1.0.0
+  version: 2.0.0
   description: >
     Deterministic .NET 10 calculation engine for EU CBAM 2026 Definitive Period certificate
     liability (Regulation (EU) 2023/956 & IR (EU) 2026/1740), Scope 1-2-3 maritime slow-steaming
     supply-chain optimization (IMO CII cubic law), 2026-2034 free-allocation phase-out CapEx ROI,
+    Multi-Origin 5-Country CBAM Arbitrage with Vietnam Pilot Domestic ETS Article 9 credit offsets,
     and W3C Verifiable JSON-LD Digital Product Passports sealed with SHA-256 Merkle proofs.
   contact:
     name: Truong Van Tinh
@@ -148,6 +149,51 @@ paths:
                 $ref: "#/components/schemas/DigitalProductPassport"
         "400":
           description: Invalid passport issuance payload
+  /api/v1/cbam/origins:
+    get:
+      summary: List 5-origin supplier benchmark profiles across Steel (CN 7208) and Aluminium (CN 7601)
+      operationId: getSupplierOrigins
+      parameters:
+        - name: family
+          in: query
+          required: false
+          description: Optional commodity family filter ('steel' or 'aluminium')
+          schema:
+            type: string
+            enum: [steel, aluminium]
+      responses:
+        "200":
+          description: Supplier origin benchmark catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  origins:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SupplierOriginProfile"
+        "400":
+          description: Invalid commodity family filter
+  /api/v1/cbam/supplier-benchmark:
+    post:
+      summary: Evaluate 5-origin Rotterdam landed cost, Article 9 foreign carbon price credit (capped <= gross CBAM), and Vietnam Pilot Domestic ETS revenue retention
+      operationId: benchmarkSuppliers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierBenchmarkRequest"
+      responses:
+        "200":
+          description: Multi-origin CBAM arbitrage matrix with Vietnam ETS fiscal retention summary and SHA-256 audit digest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierBenchmarkResult"
+        "400":
+          description: Invalid benchmark request parameters
 components:
   schemas:
     CommodityProfile:
@@ -386,3 +432,100 @@ components:
               type: array
               items: { type: string }
         cbamQuarterlyXmlPreview: { type: string }
+    SupplierOriginProfile:
+      type: object
+      properties:
+        originId: { type: string, enum: [vietnam, india-bf-bof, turkey-eaf, china-coal, norway-hydro] }
+        originName: { type: string }
+        countryCode: { type: string }
+        commodityFamily: { type: string, enum: [steel, aluminium] }
+        cnCode: { type: string }
+        productionRoute: { type: string }
+        portHub: { type: string }
+        isVietnamOrigin: { type: boolean }
+        isEeaLinkedEts: { type: boolean }
+        usesSuezCorridor: { type: boolean }
+        fobPriceEurPerTonne: { type: number }
+        baseSeaFreightCostEurPerTonne: { type: number }
+        seaDistanceNm: { type: number }
+        directProcessIntensity: { type: number }
+        defaultValueDirect: { type: number }
+        baselineDomesticCarbonPriceEur: { type: number }
+        euEtsBenchmark: { type: number }
+    SupplierBenchmarkRequest:
+      type: object
+      properties:
+        commodityFamily: { type: string, enum: [steel, aluminium], default: steel }
+        tonnes: { type: number, minimum: 1, default: 10000 }
+        reportingYear: { type: integer, minimum: 2026, maximum: 2034, default: 2026 }
+        dataReportingMode: { type: string, enum: [actual, default], default: actual }
+        euEtsPriceEur: { type: number, minimum: 50, maximum: 160, default: 75.36 }
+        vietnamEtsPriceEurPerTco2: { type: number, minimum: 0, maximum: 200, default: 18.0 }
+        maritimeRoute: { type: string, enum: [suez, cape], default: suez }
+        vesselSpeedKnots: { type: number, minimum: 10, maximum: 24, default: 18.0 }
+    SupplierOriginEvaluation:
+      type: object
+      properties:
+        originId: { type: string }
+        originName: { type: string }
+        countryCode: { type: string }
+        cnCode: { type: string }
+        productionRoute: { type: string }
+        portHub: { type: string }
+        isVietnamOrigin: { type: boolean }
+        isEeaLinkedEts: { type: boolean }
+        landedCostRank: { type: integer }
+        directPerTonne: { type: number }
+        fobPriceEurPerTonne: { type: number }
+        seaFreightCostPerTonneEur: { type: number }
+        cifBaseCostPerTonneEur: { type: number }
+        domesticCarbonPriceEurPerTco2: { type: number }
+        grossChargeableEmissionsTotal: { type: number }
+        grossCbamLiabilityEur: { type: number }
+        grossCbamPerTonneEur: { type: number }
+        art9CarbonCreditEur: { type: number }
+        art9CreditPerTonneEur: { type: number }
+        isCreditCappedAtGrossCbam: { type: boolean }
+        domesticCarbonRevenueRetainedEur: { type: number }
+        domesticRetentionShareOfGrossPct: { type: number }
+        netCertificatesOwed: { type: number }
+        netEuCbamTariffEur: { type: number }
+        netEuCbamPerTonneEur: { type: number }
+        totalCarbonBurdenPerTonneEur: { type: number }
+        totalLandedCostPerTonneEur: { type: number }
+        totalLandedCostShipmentEur: { type: number }
+    SupplierBenchmarkResult:
+      type: object
+      properties:
+        commodityFamily: { type: string }
+        cnCode: { type: string }
+        tonnes: { type: number }
+        reportingYear: { type: integer }
+        dataReportingMode: { type: string }
+        euEtsPriceEur: { type: number }
+        vietnamEtsPriceEurPerTco2: { type: number }
+        cbamPhaseOutFactor: { type: number }
+        freeAllocationRetentionFactor: { type: number }
+        defaultMarkupFactor: { type: number }
+        maritimeRoute: { type: string }
+        vesselSpeedKnots: { type: number }
+        origins:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierOriginEvaluation"
+        lowestLandedCostOriginId: { type: string }
+        lowestLandedCostOriginName: { type: string }
+        lowestLandedCostPerTonneEur: { type: number }
+        lowestNetCbamOriginId: { type: string }
+        lowestNetCbamOriginName: { type: string }
+        lowestNetCbamPerTonneEur: { type: number }
+        vietnamGrossCbamLiabilityEur: { type: number }
+        vietnamArt9CreditEur: { type: number }
+        vietnamDomesticRevenueRetainedEur: { type: number }
+        vietnamNetEuCbamTariffEur: { type: number }
+        vietnamRetentionShareOfGrossPct: { type: number }
+        vietnamCreditCappedAtGrossCbam: { type: boolean }
+        vietnamLandedCostRank: { type: number }
+        vietnamNetCbamSavingsVsIndiaEur: { type: number }
+        vietnamNetCbamSavingsVsChinaEur: { type: number }
+        benchmarkAuditDigest: { type: string }

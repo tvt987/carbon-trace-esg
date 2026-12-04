@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { CbamCalculationResult } from "../engines/cbamEngine";
+import { TRANSLATIONS, TranslationBundle } from "../i18n/translations";
 
 interface ScopeSankeySvgProps {
   result: CbamCalculationResult;
+  t?: TranslationBundle;
 }
 
 interface SankeyNode {
@@ -29,20 +31,19 @@ function layoutColumn(
   items: { id: string; label: string; sublabel: string; value: number; color: string }[],
   topY: number,
   usableHeight: number,
-  gap: number
+  gap: number,
+  minBar = 30
 ): SankeyNode[] {
   const positiveSum = items.reduce((acc, item) => acc + Math.max(item.value, 0), 0) || 1;
-  const minBar = 14;
   const totalGaps = gap * Math.max(0, items.length - 1);
-  const avail = Math.max(60, usableHeight - totalGaps);
-
-  const rawHeights = items.map((it) => Math.max(minBar, (Math.max(it.value, 0) / positiveSum) * avail));
-  const rawTotal = rawHeights.reduce((a, b) => a + b, 0);
-  const scale = avail / rawTotal;
+  const avail = Math.max(80, usableHeight - totalGaps);
+  const effectiveMinBar = Math.min(minBar, Math.floor((avail / Math.max(1, items.length)) * 0.72));
+  const remaining = Math.max(0, avail - effectiveMinBar * items.length);
 
   let cursorY = topY;
-  return items.map((item, idx) => {
-    const h = Math.max(10, rawHeights[idx] * scale);
+  return items.map((item) => {
+    const share = Math.max(item.value, 0) / positiveSum;
+    const h = effectiveMinBar + share * remaining;
     const node: SankeyNode = { ...item, y: cursorY, h };
     cursorY += h + gap;
     return node;
@@ -67,7 +68,10 @@ function makeRibbonPath(
   ].join(" ");
 }
 
-export const ScopeSankeySvg: React.FC<ScopeSankeySvgProps> = ({ result }) => {
+export const ScopeSankeySvg: React.FC<ScopeSankeySvgProps> = ({
+  result,
+  t = TRANSLATIONS.en
+}) => {
   const [hoveredRibbon, setHoveredRibbon] = useState<string | null>(null);
 
   const { leftNodes, midNodes, rightNodes, ribbons } = useMemo(() => {
@@ -78,7 +82,7 @@ export const ScopeSankeySvg: React.FC<ScopeSankeySvgProps> = ({ result }) => {
     const portTotal = result.portClearancePerTonne * result.tonnes;
 
     const topY = 34;
-    const usableH = 266;
+    const usableH = 296;
 
     const left = layoutColumn(
       [
@@ -334,22 +338,21 @@ export const ScopeSankeySvg: React.FC<ScopeSankeySvgProps> = ({ result }) => {
   return (
     <div>
       <svg
-        viewBox="0 0 880 326"
+        viewBox="0 0 880 352"
         width="100%"
-        height="auto"
         role="img"
         aria-label="Scope 1-2-3 Emissions Sankey Flow"
-        style={{ display: "block" }}
+        style={{ display: "block", width: "100%", height: "auto" }}
       >
         {/* Column Headers */}
         <text x="12" y="18" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="700" fill="#64748b">
-          SUPPLY-CHAIN STAGE (tCO2e)
+          {t.sankeyColStage}
         </text>
         <text x="368" y="18" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="700" fill="#64748b">
-          GHG PROTOCOL SCOPE
+          {t.sankeyColScope}
         </text>
         <text x="668" y="18" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="700" fill="#64748b">
-          EU CBAM BORDER TREATMENT
+          {t.sankeyColTreatment}
         </text>
 
         {/* Ribbons */}
@@ -423,11 +426,12 @@ export const ScopeSankeySvg: React.FC<ScopeSankeySvgProps> = ({ result }) => {
       <div className="formula-strip" style={{ marginTop: 10 }}>
         <span>
           {activeRibbonObj
-            ? `FLOW INSPECTOR: ${activeRibbonObj.description} (${activeRibbonObj.value.toLocaleString("en-US", { maximumFractionDigits: 1 })} tCO2e)`
-            : "HOVER ANY SANKEY RIBBON TO INSPECT EXACT tCO2e ALLOCATION ACROSS SCOPES 1-2-3"}
+            ? `${t.sankeyFlowInspector} ${activeRibbonObj.description} (${activeRibbonObj.value.toLocaleString("en-US", { maximumFractionDigits: 1 })} tCO2e)`
+            : t.sankeyHoverHint}
         </span>
         <span style={{ color: "#065f46", fontWeight: 700 }}>
-          TOTAL CRADLE-TO-BORDER: {result.totalCradleToBorderTotal.toLocaleString("en-US", { maximumFractionDigits: 0 })} tCO2e
+          {t.sankeyTotalCradle}{" "}
+          {result.totalCradleToBorderTotal.toLocaleString("en-US", { maximumFractionDigits: 0 })} tCO2e
         </span>
       </div>
     </div>

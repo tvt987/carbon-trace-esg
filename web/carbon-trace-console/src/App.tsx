@@ -1,23 +1,27 @@
 import React, { useMemo, useState } from "react";
 import {
   COMMODITY_CATALOG,
+  CommodityFamily,
   CommodityId,
   DataReportingMode,
   EU_ETS_REFERENCE_PRICES,
   EuEtsQuarterId,
   MaritimeRouteId,
+  benchmarkSuppliers,
   calculateCbam,
   forecastPhaseOut,
   getCommodityProfile,
   issueDigitalProductPassport,
   optimizeSupplyChain
 } from "./engines/cbamEngine";
+import { Locale, TRANSLATIONS } from "./i18n/translations";
 import { SupplyChainGlobe3D } from "./components/SupplyChainGlobe3D";
 import { ScopeSankeySvg } from "./components/ScopeSankeySvg";
 import { PhaseOutChartSvg } from "./components/PhaseOutChartSvg";
 import { DppStudioPanel } from "./components/DppStudioPanel";
+import { SupplierBenchmarkPanel } from "./components/SupplierBenchmarkPanel";
 
-type WorkbenchTab = "globe_calc" | "phaseout_roi" | "dpp_studio";
+type WorkbenchTab = "globe_calc" | "phaseout_roi" | "dpp_studio" | "supplier_benchmark";
 
 function fmtEur(value: number): string {
   return `EUR ${value.toLocaleString("en-US", {
@@ -34,9 +38,12 @@ function fmtEurCompact(value: number): string {
 }
 
 export const App: React.FC = () => {
+  const [locale, setLocale] = useState<Locale>("en");
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("globe_calc");
 
-  // Shared shipment state across all 3 workbenches
+  const t = TRANSLATIONS[locale];
+
+  // Shared shipment state across all 4 workbenches
   const [commodityId, setCommodityId] = useState<CommodityId>("steel-bf-bof");
   const [tonnes, setTonnes] = useState<number>(10000);
   const [reportingYear, setReportingYear] = useState<number>(2026);
@@ -61,6 +68,10 @@ export const App: React.FC = () => {
   const [verifierAccreditationId, setVerifierAccreditationId] = useState<string>(
     "EU-CBAM-VER-2026-DE-091"
   );
+
+  // Tab 04: Multi-Origin Supplier Benchmark & Vietnam Pilot Domestic ETS
+  const [benchmarkFamily, setBenchmarkFamily] = useState<CommodityFamily>("steel");
+  const [vietnamEtsPriceEur, setVietnamEtsPriceEur] = useState<number>(25);
 
   const activeProfile = useMemo(() => getCommodityProfile(commodityId), [commodityId]);
 
@@ -95,7 +106,6 @@ export const App: React.FC = () => {
 
   const calcResult = useMemo(() => calculateCbam(calcRequest), [calcRequest]);
 
-  // Counterfactual slow-steaming (20kn -> 14kn) + 80% PPA optimization readout
   const optimizationDelta = useMemo(
     () =>
       optimizeSupplyChain({
@@ -155,6 +165,30 @@ export const App: React.FC = () => {
     [calcRequest, importerEori, installationId, verifierAccreditationId]
   );
 
+  const supplierBenchmark = useMemo(
+    () =>
+      benchmarkSuppliers({
+        commodityFamily: benchmarkFamily,
+        tonnes,
+        reportingYear,
+        dataReportingMode,
+        euEtsPriceEur,
+        vietnamEtsPriceEurPerTco2: vietnamEtsPriceEur,
+        maritimeRoute,
+        vesselSpeedKnots
+      }),
+    [
+      benchmarkFamily,
+      tonnes,
+      reportingYear,
+      dataReportingMode,
+      euEtsPriceEur,
+      vietnamEtsPriceEur,
+      maritimeRoute,
+      vesselSpeedKnots
+    ]
+  );
+
   const handleSelectCommodity = (id: CommodityId): void => {
     const profile = getCommodityProfile(id);
     setCommodityId(id);
@@ -194,45 +228,63 @@ export const App: React.FC = () => {
       <header className="masthead">
         <div className="masthead-inner">
           <div className="brand-block">
-            <span className="brand-eyebrow">
-              EU REGULATION 2023/956 &amp; IR (EU) 2026/1740 // DEFINITIVE CARBON LEDGER
-            </span>
+            <div className="brand-top-row">
+              <span className="brand-eyebrow">{t.eyebrow}</span>
+              <div className="lang-toggle" role="group" aria-label={t.langToggleAria}>
+                <button
+                  type="button"
+                  className={`lang-btn ${locale === "en" ? "active" : ""}`}
+                  onClick={() => setLocale("en")}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  className={`lang-btn ${locale === "vi" ? "active" : ""}`}
+                  onClick={() => setLocale("vi")}
+                >
+                  VI
+                </button>
+              </div>
+            </div>
             <h1 className="brand-title">CarbonTrace ESG</h1>
-            <span className="brand-subtitle">
-              EU CBAM 2026 Definitive Carbon Ledger, Scope 1-2-3 Supply-Chain Twin &amp; Digital Product Passport Studio
-            </span>
+            <span className="brand-subtitle">{t.subtitle}</span>
           </div>
 
           <div className="masthead-telemetry">
             <div className="telemetry-chip">
-              <span className="telemetry-chip-label">EU ETS CARBON PRICE</span>
+              <span className="telemetry-chip-label">{t.chipEuEts}</span>
               <span className="telemetry-chip-value">EUR {euEtsPriceEur.toFixed(2)} / t</span>
             </div>
             <div className={`telemetry-chip ${isCleanCorridor ? "clean" : "alert"}`}>
-              <span className="telemetry-chip-label">CBAM BORDER TAX</span>
+              <span className="telemetry-chip-label">{t.chipCbamTax}</span>
               <span className="telemetry-chip-value">
                 EUR {calcResult.cbamTaxPerTonneEur.toFixed(2)} / t
               </span>
             </div>
-            <div className={`telemetry-chip ${calcResult.imoCiiRating === "A" || calcResult.imoCiiRating === "B" ? "clean" : ""}`}>
-              <span className="telemetry-chip-label">IMO CII / SPEED</span>
+            <div
+              className={`telemetry-chip ${
+                calcResult.imoCiiRating === "A" || calcResult.imoCiiRating === "B" ? "clean" : ""
+              }`}
+            >
+              <span className="telemetry-chip-label">{t.chipImoCii}</span>
               <span className="telemetry-chip-value">
                 CLASS {calcResult.imoCiiRating} ({vesselSpeedKnots.toFixed(1)} kn)
               </span>
             </div>
             <div className={`telemetry-chip ${dataReportingMode === "default" ? "alert" : "clean"}`}>
-              <span className="telemetry-chip-label">MARK-UP REGIME</span>
+              <span className="telemetry-chip-label">{t.chipMarkup}</span>
               <span className="telemetry-chip-value">
                 {dataReportingMode === "actual"
-                  ? "ACTUAL (1.00x)"
-                  : `DEFAULT (+${calcResult.defaultMarkupPenaltyPct.toFixed(0)}%)`}
+                  ? t.actualLabel
+                  : `${t.defaultLabel} (+${calcResult.defaultMarkupPenaltyPct.toFixed(0)}%)`}
               </span>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs — Crisp 4-Column Architectural Strip */}
       <nav className="tabs-bar" aria-label="Workbench Navigation">
         <div className="tabs-inner">
           <button
@@ -240,21 +292,28 @@ export const App: React.FC = () => {
             className={`tab-btn ${activeTab === "globe_calc" ? "active" : ""}`}
             onClick={() => setActiveTab("globe_calc")}
           >
-            01 // 3D SUPPLY-CHAIN GLOBE &amp; EU CBAM 2026 CALCULATOR
+            {t.tab1}
           </button>
           <button
             type="button"
             className={`tab-btn ${activeTab === "phaseout_roi" ? "active" : ""}`}
             onClick={() => setActiveTab("phaseout_roi")}
           >
-            02 // 2026-2034 FREE-ALLOCATION PHASE-OUT &amp; DECARBONIZATION ROI
+            {t.tab2}
           </button>
           <button
             type="button"
             className={`tab-btn ${activeTab === "dpp_studio" ? "active" : ""}`}
             onClick={() => setActiveTab("dpp_studio")}
           >
-            03 // EU DIGITAL PRODUCT PASSPORT (JSON-LD) &amp; VERIFIER AUDIT
+            {t.tab3}
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === "supplier_benchmark" ? "active" : ""}`}
+            onClick={() => setActiveTab("supplier_benchmark")}
+          >
+            {t.tab4}
           </button>
         </div>
       </nav>
@@ -266,45 +325,68 @@ export const App: React.FC = () => {
           <>
             {/* Executive KPI Strip */}
             <section className="grid-4-kpi" aria-label="CBAM Financial Telemetry">
-              <div className={`kpi-card ${calcResult.totalCbamTaxEur === 0 ? "highlight-emerald" : "highlight-terracotta"}`}>
-                <span className="kpi-label">EU BORDER TAX PER TONNE</span>
-                <span className={`kpi-value ${calcResult.totalCbamTaxEur === 0 ? "emerald" : "terracotta"}`}>
+              <div
+                className={`kpi-card ${
+                  calcResult.totalCbamTaxEur === 0 ? "highlight-emerald" : "highlight-terracotta"
+                }`}
+              >
+                <span className="kpi-label">{t.kpiBorderTaxPerTonne}</span>
+                <span
+                  className={`kpi-value ${
+                    calcResult.totalCbamTaxEur === 0 ? "emerald" : "terracotta"
+                  }`}
+                >
                   EUR {calcResult.cbamTaxPerTonneEur.toFixed(2)}
                 </span>
                 <span className="kpi-sub">
-                  CN {calcResult.cnCode} | {calcResult.reportingYear} Factor {(calcResult.cbamPhaseOutFactor * 100).toFixed(1)}%
+                  CN {calcResult.cnCode} | {calcResult.reportingYear} {t.kpiFactor}{" "}
+                  {(calcResult.cbamPhaseOutFactor * 100).toFixed(1)}%
                 </span>
               </div>
 
-              <div className={`kpi-card ${calcResult.totalCbamTaxEur === 0 ? "highlight-emerald" : "highlight-terracotta"}`}>
-                <span className="kpi-label">TOTAL SHIPMENT CBAM LIABILITY</span>
-                <span className={`kpi-value ${calcResult.totalCbamTaxEur === 0 ? "emerald" : "terracotta"}`}>
+              <div
+                className={`kpi-card ${
+                  calcResult.totalCbamTaxEur === 0 ? "highlight-emerald" : "highlight-terracotta"
+                }`}
+              >
+                <span className="kpi-label">{t.kpiTotalLiability}</span>
+                <span
+                  className={`kpi-value ${
+                    calcResult.totalCbamTaxEur === 0 ? "emerald" : "terracotta"
+                  }`}
+                >
                   {fmtEurCompact(calcResult.totalCbamTaxEur)}
                 </span>
                 <span className="kpi-sub">
                   {calcResult.defaultValuePenaltyCostEur > 0
-                    ? `Includes ${fmtEurCompact(calcResult.defaultValuePenaltyCostEur)} Default Markup Penalty`
-                    : `${calcResult.tonnes.toLocaleString("en-US")} t verified installation data`}
+                    ? `${t.kpiIncludesPenalty} ${fmtEurCompact(calcResult.defaultValuePenaltyCostEur)}`
+                    : `${calcResult.tonnes.toLocaleString("en-US")} t ${t.kpiVerifiedData}`}
                 </span>
               </div>
 
               <div className="kpi-card highlight-slate">
-                <span className="kpi-label">CERTIFICATES TO SURRENDER</span>
+                <span className="kpi-label">{t.kpiCertificates}</span>
                 <span className="kpi-value">
-                  {calcResult.certificatesOwed.toLocaleString("en-US", { maximumFractionDigits: 1 })}
+                  {calcResult.certificatesOwed.toLocaleString("en-US", {
+                    maximumFractionDigits: 1
+                  })}
                 </span>
                 <span className="kpi-sub">
-                  Free Alloc Shield: {calcResult.freeAllocationAdjustmentTotal.toLocaleString("en-US", { maximumFractionDigits: 0 })} tCO2e
+                  {t.kpiFreeAllocShield}{" "}
+                  {calcResult.freeAllocationAdjustmentTotal.toLocaleString("en-US", {
+                    maximumFractionDigits: 0
+                  })}{" "}
+                  tCO2e
                 </span>
               </div>
 
               <div className="kpi-card highlight-teal">
-                <span className="kpi-label">CRADLE-TO-BORDER INTENSITY</span>
+                <span className="kpi-label">{t.kpiCradleIntensity}</span>
                 <span className="kpi-value teal">
                   {calcResult.totalCradleToBorderPerTonne.toFixed(3)} tCO2e/t
                 </span>
                 <span className="kpi-sub">
-                  Bunker vs 20kn: {calcResult.bunkerCo2SavingsPctVs20Kn >= 0 ? "-" : "+"}
+                  {t.kpiBunkerVs20} {calcResult.bunkerCo2SavingsPctVs20Kn >= 0 ? "-" : "+"}
                   {Math.abs(calcResult.bunkerCo2SavingsPctVs20Kn).toFixed(1)}% CO2
                 </span>
               </div>
@@ -315,36 +397,36 @@ export const App: React.FC = () => {
               <aside className="ledger-sheet">
                 <div className="sheet-header">
                   <div className="sheet-title-group">
-                    <span className="sheet-kicker">STATUTORY INPUT PARAMETERS</span>
-                    <h2 className="sheet-title">Shipment &amp; Decarbonization Controls</h2>
+                    <span className="sheet-kicker">{t.ctrlKicker}</span>
+                    <h2 className="sheet-title">{t.ctrlTitle}</h2>
                   </div>
                 </div>
 
                 <div className="sheet-body control-stack">
-                  {/* One-click dramatic comparison triggers */}
+                  {/* Quick Comparison Triggers */}
                   <div className="control-group">
-                    <span className="control-label">QUICK SCENARIO COMPARISON</span>
+                    <span className="control-label">{t.quickScenario}</span>
                     <div className="quick-scenario-bar">
                       <button
                         type="button"
                         className="action-btn terracotta small"
                         onClick={applyHighCarbonScenario}
                       >
-                        BF-BOF COAL + DEFAULT PENALTY
+                        {t.btnHighCarbon}
                       </button>
                       <button
                         type="button"
                         className="action-btn primary small"
                         onClick={applyGreenDecarbScenario}
                       >
-                        GREEN EAF + 85% PPA + 14KN
+                        {t.btnGreenDecarb}
                       </button>
                     </div>
                   </div>
 
                   {/* Covered CN-Code Commodity Selector */}
                   <div className="control-group">
-                    <span className="control-label">COVERED CN-CODE COMMODITY ROUTE</span>
+                    <span className="control-label">{t.commodityRouteLabel}</span>
                     <div className="preset-grid">
                       {COMMODITY_CATALOG.map((item) => (
                         <button
@@ -368,7 +450,7 @@ export const App: React.FC = () => {
                   {/* Actual vs EU Default Punitive Markup */}
                   <div className="control-group">
                     <div className="control-row">
-                      <span className="control-label">MRV REPORTING REGIME (IR 2026/1740)</span>
+                      <span className="control-label">{t.mrvRegimeLabel}</span>
                       <span className="control-value">
                         {calcResult.defaultMarkupFactor.toFixed(2)}x
                       </span>
@@ -379,14 +461,17 @@ export const App: React.FC = () => {
                         className={`seg-btn ${dataReportingMode === "actual" ? "active-emerald" : ""}`}
                         onClick={() => setDataReportingMode("actual")}
                       >
-                        ACTUAL VERIFIED (1.00x)
+                        {t.btnActualVerified}
                       </button>
                       <button
                         type="button"
-                        className={`seg-btn ${dataReportingMode === "default" ? "active-terracotta" : ""}`}
+                        className={`seg-btn ${
+                          dataReportingMode === "default" ? "active-terracotta" : ""
+                        }`}
                         onClick={() => setDataReportingMode("default")}
                       >
-                        DEFAULT PENALTY (+{reportingYear === 2026 ? "10" : reportingYear === 2027 ? "20" : "30"}%)
+                        {t.btnDefaultPenalty} (+
+                        {reportingYear === 2026 ? "10" : reportingYear === 2027 ? "20" : "30"}%)
                       </button>
                     </div>
                   </div>
@@ -395,7 +480,7 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="year-slider">
-                        DEFINITIVE REPORTING YEAR
+                        {t.reportingYearLabel}
                       </label>
                       <span className="control-value">
                         {reportingYear} (CBAM {(calcResult.cbamPhaseOutFactor * 100).toFixed(1)}%)
@@ -415,7 +500,7 @@ export const App: React.FC = () => {
                   {/* EU ETS Reference Quarter & Price */}
                   <div className="control-group">
                     <div className="control-row">
-                      <span className="control-label">EU ETS CARBON PRICE (EUR/tCO2e)</span>
+                      <span className="control-label">{t.euEtsPriceLabel}</span>
                       <span className="control-value">EUR {euEtsPriceEur.toFixed(2)}</span>
                     </div>
                     <div className="segmented-control">
@@ -451,7 +536,7 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="tonnes-slider">
-                        SHIPMENT VOLUME (NET MASS)
+                        {t.shipmentVolumeLabel}
                       </label>
                       <span className="control-value">{tonnes.toLocaleString("en-US")} t</span>
                     </div>
@@ -470,7 +555,7 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="ppa-slider">
-                        INSTALLATION RENEWABLE PPA SHARE
+                        {t.renewablePpaLabel}
                       </label>
                       <span className="control-value">{renewablePpaPct}%</span>
                     </div>
@@ -489,7 +574,7 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="speed-slider">
-                        VESSEL SERVICE SPEED (IMO CII CUBIC LAW)
+                        {t.vesselSpeedLabel}
                       </label>
                       <span className="control-value">
                         {vesselSpeedKnots.toFixed(1)} kn (CII {calcResult.imoCiiRating})
@@ -508,21 +593,21 @@ export const App: React.FC = () => {
 
                   {/* Maritime Corridor */}
                   <div className="control-group">
-                    <span className="control-label">MARITIME CORRIDOR TO ROTTERDAM</span>
+                    <span className="control-label">{t.maritimeCorridorLabel}</span>
                     <div className="segmented-control">
                       <button
                         type="button"
                         className={`seg-btn ${maritimeRoute === "suez" ? "active-emerald" : ""}`}
                         onClick={() => setMaritimeRoute("suez")}
                       >
-                        SUEZ CANAL (BASE)
+                        {t.btnSuez}
                       </button>
                       <button
                         type="button"
                         className={`seg-btn ${maritimeRoute === "cape" ? "active-terracotta" : ""}`}
                         onClick={() => setMaritimeRoute("cape")}
                       >
-                        CAPE REROUTE (+34%)
+                        {t.btnCape}
                       </button>
                     </div>
                   </div>
@@ -531,9 +616,11 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="foreign-price-slider">
-                        CARBON PRICE PAID ABROAD (ART. 9 CREDIT)
+                        {t.foreignPriceLabel}
                       </label>
-                      <span className="control-value">EUR {foreignCarbonPriceEur.toFixed(0)} / t</span>
+                      <span className="control-value">
+                        EUR {foreignCarbonPriceEur.toFixed(0)} / t
+                      </span>
                     </div>
                     <input
                       id="foreign-price-slider"
@@ -554,7 +641,9 @@ export const App: React.FC = () => {
                         checked={includeIndirectOverride}
                         onChange={(e) => setIncludeIndirectOverride(e.target.checked)}
                       />
-                      <span>Stress-test Annex II Expansion (charge Scope 2 on {activeProfile.sector})</span>
+                      <span>
+                        {t.annex2StressLabel} {activeProfile.sector})
+                      </span>
                     </label>
                   )}
                 </div>
@@ -566,13 +655,11 @@ export const App: React.FC = () => {
                 <section className="ledger-sheet">
                   <div className="sheet-header">
                     <div className="sheet-title-group">
-                      <span className="sheet-kicker">INTERACTIVE WEBGL TELEMETRY // THREE.JS</span>
-                      <h2 className="sheet-title">
-                        Global Supply-Chain Emissions Globe &amp; Maritime Corridor
-                      </h2>
+                      <span className="sheet-kicker">{t.globeKicker}</span>
+                      <h2 className="sheet-title">{t.globeTitle}</h2>
                     </div>
                     <span className={`status-badge ${isCleanCorridor ? "emerald" : "terracotta"}`}>
-                      {isCleanCorridor ? "LOW-CARBON CORRIDOR" : "ELEVATED CBAM EXPOSURE"}
+                      {isCleanCorridor ? t.badgeLowCarbon : t.badgeElevatedExposure}
                     </span>
                   </div>
 
@@ -580,12 +667,14 @@ export const App: React.FC = () => {
                     profile={activeProfile}
                     result={calcResult}
                     renewablePpaPct={renewablePpaPct}
+                    t={t}
                   />
 
                   <div className="sheet-body" style={{ paddingTop: 14, paddingBottom: 14 }}>
                     <div className="formula-strip">
                       <span>
-                        STATUTORY FORMULA: Certs = max(0, ({calcResult.directEmissionsTotal.toLocaleString("en-US")} +{" "}
+                        {t.formulaPrefix} Certs = max(0, (
+                        {calcResult.directEmissionsTotal.toLocaleString("en-US")} +{" "}
                         {calcResult.applicableIndirectTotal.toLocaleString("en-US")}) x{" "}
                         {calcResult.defaultMarkupFactor.toFixed(2)} -{" "}
                         {calcResult.freeAllocationAdjustmentTotal.toLocaleString("en-US")} -{" "}
@@ -593,9 +682,12 @@ export const App: React.FC = () => {
                         <strong>{calcResult.certificatesOwed.toLocaleString("en-US")}</strong>
                       </span>
                       <span style={{ color: "#0d9488", fontWeight: 700 }}>
-                        VS 20KN BASELINE: {optimizationDelta.seaFreightCo2SavedTonnes >= 0 ? "-" : "+"}
-                        {Math.abs(optimizationDelta.seaFreightCo2SavedTonnes).toLocaleString("en-US")} t SEA CO2 (
-                        {optimizationDelta.seaFreightReductionPct >= 0 ? "-" : "+"}
+                        {t.vs20knBaseline}{" "}
+                        {optimizationDelta.seaFreightCo2SavedTonnes >= 0 ? "-" : "+"}
+                        {Math.abs(optimizationDelta.seaFreightCo2SavedTonnes).toLocaleString(
+                          "en-US"
+                        )}{" "}
+                        t SEA CO2 ({optimizationDelta.seaFreightReductionPct >= 0 ? "-" : "+"}
                         {Math.abs(optimizationDelta.seaFreightReductionPct).toFixed(1)}%)
                       </span>
                     </div>
@@ -606,15 +698,15 @@ export const App: React.FC = () => {
                 <section className="ledger-sheet">
                   <div className="sheet-header">
                     <div className="sheet-title-group">
-                      <span className="sheet-kicker">GHG PROTOCOL BILL-OF-MATERIALS LEDGER</span>
-                      <h2 className="sheet-title">Scope 1-2-3 Emissions Sankey &amp; CBAM Boundary Split</h2>
+                      <span className="sheet-kicker">{t.sankeyKicker}</span>
+                      <h2 className="sheet-title">{t.sankeyTitle}</h2>
                     </div>
                     <span className="status-badge teal">
-                      ANNEX II INDIRECT: {calcResult.indirectEmissionsApplicable ? "INCLUDED" : "EXEMPT (DPP TRACKED)"}
+                      {calcResult.indirectEmissionsApplicable ? t.annex2Included : t.annex2Exempt}
                     </span>
                   </div>
                   <div className="sheet-body">
-                    <ScopeSankeySvg result={calcResult} />
+                    <ScopeSankeySvg result={calcResult} t={t} />
                   </div>
                 </section>
 
@@ -622,35 +714,42 @@ export const App: React.FC = () => {
                 <section className="ledger-sheet">
                   <div className="sheet-header">
                     <div className="sheet-title-group">
-                      <span className="sheet-kicker">ITEMIZED LINE-OF-ACCOUNTING</span>
-                      <h2 className="sheet-title">Cradle-to-Rotterdam Stage Emissions &amp; CBAM Settlement</h2>
+                      <span className="sheet-kicker">{t.tableKicker}</span>
+                      <h2 className="sheet-title">{t.tableTitle}</h2>
                     </div>
                   </div>
-                  <div style={{ overflowX: "auto" }}>
+                  <div className="table-scroll-wrap">
                     <table className="ledger-table">
                       <thead>
                         <tr>
-                          <th>Stage / Regulatory Line Item</th>
-                          <th>GHG Scope</th>
-                          <th className="num">Specific (tCO2e/t)</th>
-                          <th className="num">Shipment Total (tCO2e)</th>
-                          <th>CBAM Annex II Status</th>
+                          <th>{t.colStage}</th>
+                          <th>{t.colScope}</th>
+                          <th className="num">{t.colSpecific}</th>
+                          <th className="num">{t.colShipmentTotal}</th>
+                          <th>{t.colAnnexStatus}</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr>
-                          <td>01 / Raw Ore / Feedstock Extraction ({activeProfile.oreOriginName})</td>
+                          <td>
+                            01 / Raw Ore / Feedstock Extraction ({activeProfile.oreOriginName})
+                          </td>
                           <td className="mono">Scope 3 Upstream</td>
                           <td className="num">{calcResult.upstreamOrePerTonne.toFixed(4)}</td>
                           <td className="num">
-                            {(calcResult.upstreamOrePerTonne * calcResult.tonnes).toLocaleString("en-US", {
-                              maximumFractionDigits: 1
-                            })}
+                            {(calcResult.upstreamOrePerTonne * calcResult.tonnes).toLocaleString(
+                              "en-US",
+                              {
+                                maximumFractionDigits: 1
+                              }
+                            )}
                           </td>
                           <td className="mono">DPP Provenance</td>
                         </tr>
                         <tr>
-                          <td>02 / Smelting / Calcination ({activeProfile.productionRoute})</td>
+                          <td>
+                            02 / Smelting / Calcination ({activeProfile.productionRoute})
+                          </td>
                           <td className="mono">Scope 1 Direct</td>
                           <td className="num">{calcResult.directPerTonne.toFixed(4)}</td>
                           <td className="num">
@@ -680,14 +779,18 @@ export const App: React.FC = () => {
                         <tr>
                           <td>
                             04 / Sea Freight ({calcResult.maritimeRoute.toUpperCase()},{" "}
-                            {calcResult.vesselSpeedKnots.toFixed(1)} kn, {calcResult.transitDays.toFixed(1)} d)
+                            {calcResult.vesselSpeedKnots.toFixed(1)} kn,{" "}
+                            {calcResult.transitDays.toFixed(1)} d)
                           </td>
                           <td className="mono">Scope 3 Freight</td>
                           <td className="num">{calcResult.seaFreightPerTonne.toFixed(4)}</td>
                           <td className="num">
-                            {(calcResult.seaFreightPerTonne * calcResult.tonnes).toLocaleString("en-US", {
-                              maximumFractionDigits: 1
-                            })}
+                            {(calcResult.seaFreightPerTonne * calcResult.tonnes).toLocaleString(
+                              "en-US",
+                              {
+                                maximumFractionDigits: 1
+                              }
+                            )}
                           </td>
                           <td className="mono">IMO CII Rating {calcResult.imoCiiRating}</td>
                         </tr>
@@ -696,18 +799,25 @@ export const App: React.FC = () => {
                           <td className="mono">Scope 3 Port</td>
                           <td className="num">{calcResult.portClearancePerTonne.toFixed(4)}</td>
                           <td className="num">
-                            {(calcResult.portClearancePerTonne * calcResult.tonnes).toLocaleString("en-US", {
-                              maximumFractionDigits: 1
-                            })}
+                            {(calcResult.portClearancePerTonne * calcResult.tonnes).toLocaleString(
+                              "en-US",
+                              {
+                                maximumFractionDigits: 1
+                              }
+                            )}
                           </td>
                           <td className="mono">Shore-Power Terminal</td>
                         </tr>
                         <tr className="selected-row">
                           <td>
-                            <strong>NET EU CBAM SETTLEMENT ({calcResult.euEtsQuarter})</strong>
+                            <strong>
+                              {t.netSettlementRow} ({calcResult.euEtsQuarter})
+                            </strong>
                           </td>
                           <td className="mono">
-                            <strong>{calcResult.certificatesOwed.toLocaleString("en-US")} certs</strong>
+                            <strong>
+                              {calcResult.certificatesOwed.toLocaleString("en-US")} certs
+                            </strong>
                           </td>
                           <td className="num">
                             <strong>EUR {calcResult.cbamTaxPerTonneEur.toFixed(2)}/t</strong>
@@ -719,7 +829,7 @@ export const App: React.FC = () => {
                             <strong>
                               {calcResult.defaultValuePenaltyCostEur > 0
                                 ? `+${fmtEurCompact(calcResult.defaultValuePenaltyCostEur)} Penalty`
-                                : "Verified Optimal"}
+                                : t.verifiedOptimal}
                             </strong>
                           </td>
                         </tr>
@@ -735,19 +845,15 @@ export const App: React.FC = () => {
         {/* TAB 02: 2026-2034 FREE-ALLOCATION PHASE-OUT & DECARBONIZATION ROI */}
         {activeTab === "phaseout_roi" && (
           <div className="control-stack">
-            {/* Forecast Controls Bar */}
             <section className="ledger-sheet">
               <div className="sheet-header">
                 <div className="sheet-title-group">
-                  <span className="sheet-kicker">
-                    REGULATION (EU) 2023/956 ART. 31 // 9-YEAR HORIZON MODEL
-                  </span>
-                  <h2 className="sheet-title">
-                    2026–2034 Free-Allocation Cliff &amp; Green Decarbonization CapEx ROI
-                  </h2>
+                  <span className="sheet-kicker">{t.p2Kicker}</span>
+                  <h2 className="sheet-title">{t.p2Title}</h2>
                 </div>
                 <span className="status-badge emerald">
-                  BENCHMARK: {phaseOutForecast.commodityName} vs {phaseOutForecast.greenComparisonName}
+                  {t.p2BenchmarkPrefix} {phaseOutForecast.commodityName} vs{" "}
+                  {phaseOutForecast.greenComparisonName}
                 </span>
               </div>
 
@@ -756,9 +862,11 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="annual-tonnes-slider">
-                        ANNUAL EU IMPORT VOLUME
+                        {t.p2AnnualVolume}
                       </label>
-                      <span className="control-value">{annualTonnes.toLocaleString("en-US")} t/yr</span>
+                      <span className="control-value">
+                        {annualTonnes.toLocaleString("en-US")} t/yr
+                      </span>
                     </div>
                     <input
                       id="annual-tonnes-slider"
@@ -774,7 +882,7 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="ets-esc-slider">
-                        EU ETS ANNUAL ESCALATION
+                        {t.p2EtsEscalation}
                       </label>
                       <span className="control-value">+{etsEscalationPct.toFixed(1)}% / yr</span>
                     </div>
@@ -792,7 +900,7 @@ export const App: React.FC = () => {
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="green-ppa-slider">
-                        GREEN ROUTE TARGET PPA
+                        {t.p2GreenTargetPpa}
                       </label>
                       <span className="control-value">{greenTargetPpaPct}%</span>
                     </div>
@@ -808,7 +916,7 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="control-group">
-                    <span className="control-label">SWITCH BASELINE COMMODITY</span>
+                    <span className="control-label">{t.p2SwitchCommodity}</span>
                     <select
                       className="text-input"
                       value={commodityId}
@@ -829,46 +937,47 @@ export const App: React.FC = () => {
             {/* 4 CFO KPI Cards */}
             <section className="grid-4-kpi">
               <div className="kpi-card highlight-terracotta">
-                <span className="kpi-label">9-YR BAU DEFAULT PENALTY TAX</span>
+                <span className="kpi-label">{t.p2KpiBauDefault}</span>
                 <span className="kpi-value terracotta">
                   {fmtEurCompact(phaseOutForecast.totalBauDefaultTaxEur)}
                 </span>
                 <span className="kpi-sub">
-                  Verified BAU: {fmtEurCompact(phaseOutForecast.totalBauVerifiedTaxEur)}
+                  {t.p2KpiVerifiedBau} {fmtEurCompact(phaseOutForecast.totalBauVerifiedTaxEur)}
                 </span>
               </div>
 
               <div className="kpi-card highlight-emerald">
-                <span className="kpi-label">9-YR GREEN ROUTE SAVINGS (VS VERIFIED)</span>
+                <span className="kpi-label">{t.p2KpiGreenSavings}</span>
                 <span className="kpi-value emerald">
                   {fmtEurCompact(phaseOutForecast.totalNineYearSavingsVsVerifiedEur)}
                 </span>
                 <span className="kpi-sub">
-                  Vs Default Penalty: {fmtEurCompact(phaseOutForecast.totalNineYearSavingsVsDefaultEur)}
+                  {t.p2KpiVsDefault}{" "}
+                  {fmtEurCompact(phaseOutForecast.totalNineYearSavingsVsDefaultEur)}
                 </span>
               </div>
 
               <div className="kpi-card highlight-teal">
-                <span className="kpi-label">GREEN CAPEX &amp; PAYBACK YEAR</span>
+                <span className="kpi-label">{t.p2KpiCapexPayback}</span>
                 <span className="kpi-value teal">
                   {phaseOutForecast.paybackYearVsVerified
                     ? `YEAR ${phaseOutForecast.paybackYearVsVerified}`
                     : "POST-2034"}
                 </span>
                 <span className="kpi-sub">
-                  Est. CapEx: {fmtEurCompact(phaseOutForecast.estimatedGreenCapexEur)} (Default payback:{" "}
-                  {phaseOutForecast.paybackYearVsDefault ?? "N/A"})
+                  {t.p2KpiEstCapex} {fmtEurCompact(phaseOutForecast.estimatedGreenCapexEur)}{" "}
+                  (Default: {phaseOutForecast.paybackYearVsDefault ?? "N/A"})
                 </span>
               </div>
 
               <div className="kpi-card highlight-slate">
-                <span className="kpi-label">9-YEAR DECARBONIZATION ROI</span>
+                <span className="kpi-label">{t.p2KpiRoi}</span>
                 <span className="kpi-value emerald">
                   {phaseOutForecast.nineYearRoiPctVsVerified >= 0 ? "+" : ""}
                   {phaseOutForecast.nineYearRoiPctVsVerified.toFixed(1)}%
                 </span>
                 <span className="kpi-sub">
-                  Vs Default Penalty: +{phaseOutForecast.nineYearRoiPctVsDefault.toFixed(1)}%
+                  {t.p2KpiVsDefault} +{phaseOutForecast.nineYearRoiPctVsDefault.toFixed(1)}%
                 </span>
               </div>
             </section>
@@ -877,23 +986,21 @@ export const App: React.FC = () => {
             <section className="ledger-sheet">
               <div className="sheet-header">
                 <div className="sheet-title-group">
-                  <span className="sheet-kicker">CLICK OR HOVER ANY YEAR COLUMN TO INSPECT LEDGER</span>
-                  <h2 className="sheet-title">
-                    Annual CBAM Liability Ramp: BAU Default vs BAU Verified vs Green Route
-                  </h2>
+                  <span className="sheet-kicker">{t.p2ChartKicker}</span>
+                  <h2 className="sheet-title">{t.p2ChartTitle}</h2>
                 </div>
                 <div className="globe-legend" style={{ border: "none", padding: 0 }}>
                   <span className="legend-item">
                     <span className="legend-swatch" style={{ background: "#c2410c" }} />
-                    BAU DEFAULT PENALTY
+                    {t.p2LegendDefault}
                   </span>
                   <span className="legend-item">
                     <span className="legend-swatch" style={{ background: "#1e293b" }} />
-                    BAU VERIFIED ACTUALS
+                    {t.p2LegendVerified}
                   </span>
                   <span className="legend-item">
                     <span className="legend-swatch" style={{ background: "#065f46" }} />
-                    GREEN ROUTE
+                    {t.p2LegendGreen}
                   </span>
                 </div>
               </div>
@@ -910,11 +1017,11 @@ export const App: React.FC = () => {
             <section className="ledger-sheet">
               <div className="sheet-header">
                 <div className="sheet-title-group">
-                  <span className="sheet-kicker">YEAR-BY-YEAR STATUTORY SCHEDULE (2026–2034)</span>
-                  <h2 className="sheet-title">CBAM Phase-Out Financial Exposure Ledger</h2>
+                  <span className="sheet-kicker">{t.p2TableKicker}</span>
+                  <h2 className="sheet-title">{t.p2TableTitle}</h2>
                 </div>
               </div>
-              <div style={{ overflowX: "auto" }}>
+              <div className="table-scroll-wrap">
                 <table className="ledger-table">
                   <thead>
                     <tr>
@@ -973,18 +1080,35 @@ export const App: React.FC = () => {
             onChangeImporterEori={setImporterEori}
             onChangeInstallationId={setInstallationId}
             onChangeVerifierId={setVerifierAccreditationId}
+            t={t}
+          />
+        )}
+
+        {/* TAB 04: MULTI-ORIGIN SUPPLIER BENCHMARK & VIETNAM ETS CARBON CREDIT OFFSET */}
+        {activeTab === "supplier_benchmark" && (
+          <SupplierBenchmarkPanel
+            benchmark={supplierBenchmark}
+            commodityFamily={benchmarkFamily}
+            vietnamEtsPriceEur={vietnamEtsPriceEur}
+            reportingYear={reportingYear}
+            tonnes={tonnes}
+            dataReportingMode={dataReportingMode}
+            maritimeRoute={maritimeRoute}
+            importerEori={importerEori}
+            verifierAccreditationId={verifierAccreditationId}
+            onChangeCommodityFamily={setBenchmarkFamily}
+            onChangeVietnamEtsPrice={setVietnamEtsPriceEur}
+            onChangeReportingYear={setReportingYear}
+            onChangeTonnes={setTonnes}
+            t={t}
           />
         )}
       </main>
 
       <footer className="site-footer">
         <div className="site-footer-inner">
-          <span>
-            CARBONTRACE ESG // DETERMINISTIC .NET 10 + TYPESCRIPT PARITY ENGINE (SHA-256 MERKLE VERIFIED)
-          </span>
-          <span>
-            REGULATION (EU) 2023/956 | IR (EU) 2026/1740 | IMO CII CUBIC LAW | ARCHITECT: TRUONG VAN TINH
-          </span>
+          <span>{t.footerLeft}</span>
+          <span>{t.footerRight}</span>
         </div>
       </footer>
     </div>

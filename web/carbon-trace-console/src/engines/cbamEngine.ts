@@ -903,6 +903,656 @@ export function buildDeterministicQrMatrix(payload: string, merkleRoot: string):
   return { size: QR_SIZE, payload, rows };
 }
 
+export type CommodityFamily = "steel" | "aluminium";
+export type SupplierOriginId =
+  | "vietnam"
+  | "india-bf-bof"
+  | "turkey-eaf"
+  | "china-coal"
+  | "norway-hydro";
+
+export interface SupplierOriginProfile {
+  originId: SupplierOriginId;
+  originName: string;
+  countryCode: string;
+  commodityFamily: CommodityFamily;
+  cnCode: string;
+  productionRoute: string;
+  portHub: string;
+  isVietnamOrigin: boolean;
+  isEeaLinkedEts: boolean;
+  usesSuezCorridor: boolean;
+  fobPriceEurPerTonne: number;
+  baseSeaFreightCostEurPerTonne: number;
+  seaDistanceNm: number;
+  directProcessIntensity: number;
+  defaultValueDirect: number;
+  electricityMwhPerTonne: number;
+  gridIntensityGCo2PerKwh: number;
+  renewablePpaPct: number;
+  baselineDomesticCarbonPriceEur: number;
+  euEtsBenchmark: number;
+}
+
+export interface SupplierBenchmarkRequest {
+  commodityFamily: CommodityFamily;
+  tonnes: number;
+  reportingYear: number;
+  dataReportingMode: DataReportingMode;
+  euEtsPriceEur: number;
+  vietnamEtsPriceEurPerTco2: number;
+  maritimeRoute: MaritimeRouteId;
+  vesselSpeedKnots: number;
+}
+
+export interface SupplierOriginEvaluation {
+  originId: SupplierOriginId;
+  originName: string;
+  countryCode: string;
+  cnCode: string;
+  productionRoute: string;
+  portHub: string;
+  isVietnamOrigin: boolean;
+  isEeaLinkedEts: boolean;
+  landedCostRank: number;
+  directPerTonne: number;
+  scope2PerTonne: number;
+  seaFreightCo2PerTonne: number;
+  effectiveSeaDistanceNm: number;
+  fobPriceEurPerTonne: number;
+  seaFreightCostPerTonneEur: number;
+  cifBaseCostPerTonneEur: number;
+  domesticCarbonPriceEurPerTco2: number;
+  grossChargeableEmissionsTotal: number;
+  grossCbamLiabilityEur: number;
+  grossCbamPerTonneEur: number;
+  art9CarbonCreditEur: number;
+  art9CreditPerTonneEur: number;
+  isCreditCappedAtGrossCbam: boolean;
+  domesticCarbonRevenueRetainedEur: number;
+  domesticRetentionShareOfGrossPct: number;
+  netCertificatesOwed: number;
+  netEuCbamTariffEur: number;
+  netEuCbamPerTonneEur: number;
+  totalCarbonBurdenPerTonneEur: number;
+  totalLandedCostPerTonneEur: number;
+  totalLandedCostShipmentEur: number;
+}
+
+export interface SupplierBenchmarkResult {
+  commodityFamily: CommodityFamily;
+  cnCode: string;
+  tonnes: number;
+  reportingYear: number;
+  dataReportingMode: DataReportingMode;
+  euEtsPriceEur: number;
+  vietnamEtsPriceEurPerTco2: number;
+  cbamPhaseOutFactor: number;
+  freeAllocationRetentionFactor: number;
+  defaultMarkupFactor: number;
+  maritimeRoute: MaritimeRouteId;
+  vesselSpeedKnots: number;
+  origins: SupplierOriginEvaluation[];
+  lowestLandedCostOriginId: SupplierOriginId;
+  lowestLandedCostOriginName: string;
+  lowestLandedCostPerTonneEur: number;
+  lowestNetCbamOriginId: SupplierOriginId;
+  lowestNetCbamOriginName: string;
+  lowestNetCbamPerTonneEur: number;
+  vietnamGrossCbamLiabilityEur: number;
+  vietnamArt9CreditEur: number;
+  vietnamDomesticRevenueRetainedEur: number;
+  vietnamNetEuCbamTariffEur: number;
+  vietnamRetentionShareOfGrossPct: number;
+  vietnamCreditCappedAtGrossCbam: boolean;
+  vietnamLandedCostRank: number;
+  vietnamNetCbamSavingsVsIndiaEur: number;
+  vietnamNetCbamSavingsVsChinaEur: number;
+  benchmarkAuditDigest: string;
+}
+
+export const CAPE_FREIGHT_COST_MULTIPLIER = 1.28;
+
+export const SUPPLIER_ORIGIN_CATALOG: readonly SupplierOriginProfile[] = [
+  {
+    originId: "vietnam",
+    originName: "Vietnam Steel (Ha Tinh)",
+    countryCode: "VN",
+    commodityFamily: "steel",
+    cnCode: "7208",
+    productionRoute: "BF-BOF + EAF Blended (VN-ETS Pilot)",
+    portHub: "Vung Ang Port -> Rotterdam",
+    isVietnamOrigin: true,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: true,
+    fobPriceEurPerTonne: 585.0,
+    baseSeaFreightCostEurPerTonne: 44.0,
+    seaDistanceNm: 9850,
+    directProcessIntensity: 1.92,
+    defaultValueDirect: 2.21,
+    electricityMwhPerTonne: 0.45,
+    gridIntensityGCo2PerKwh: 650,
+    renewablePpaPct: 20,
+    baselineDomesticCarbonPriceEur: 18.0,
+    euEtsBenchmark: 1.328
+  },
+  {
+    originId: "india-bf-bof",
+    originName: "India BF-BOF (Odisha)",
+    countryCode: "IN",
+    commodityFamily: "steel",
+    cnCode: "7208",
+    productionRoute: "Captive Coal BF-BOF Integrated Mill",
+    portHub: "Paradip Port -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: true,
+    fobPriceEurPerTonne: 562.0,
+    baseSeaFreightCostEurPerTonne: 39.0,
+    seaDistanceNm: 7920,
+    directProcessIntensity: 2.38,
+    defaultValueDirect: 2.58,
+    electricityMwhPerTonne: 0.48,
+    gridIntensityGCo2PerKwh: 820,
+    renewablePpaPct: 8,
+    baselineDomesticCarbonPriceEur: 4.0,
+    euEtsBenchmark: 1.328
+  },
+  {
+    originId: "turkey-eaf",
+    originName: "Turkey EAF (Iskenderun)",
+    countryCode: "TR",
+    commodityFamily: "steel",
+    cnCode: "7208",
+    productionRoute: "Scrap Electric Arc Furnace (EAF)",
+    portHub: "Iskenderun Port -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: false,
+    fobPriceEurPerTonne: 618.0,
+    baseSeaFreightCostEurPerTonne: 22.0,
+    seaDistanceNm: 3150,
+    directProcessIntensity: 0.62,
+    defaultValueDirect: 1.05,
+    electricityMwhPerTonne: 0.66,
+    gridIntensityGCo2PerKwh: 440,
+    renewablePpaPct: 35,
+    baselineDomesticCarbonPriceEur: 12.0,
+    euEtsBenchmark: 1.328
+  },
+  {
+    originId: "china-coal",
+    originName: "China Coal (Tangshan)",
+    countryCode: "CN",
+    commodityFamily: "steel",
+    cnCode: "7208",
+    productionRoute: "High-Coal BF-BOF Blast Furnace",
+    portHub: "Tianjin Port -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: true,
+    fobPriceEurPerTonne: 548.0,
+    baseSeaFreightCostEurPerTonne: 48.0,
+    seaDistanceNm: 11200,
+    directProcessIntensity: 2.18,
+    defaultValueDirect: 2.42,
+    electricityMwhPerTonne: 0.46,
+    gridIntensityGCo2PerKwh: 610,
+    renewablePpaPct: 12,
+    baselineDomesticCarbonPriceEur: 13.5,
+    euEtsBenchmark: 1.328
+  },
+  {
+    originId: "norway-hydro",
+    originName: "Norway Hydro (Mo i Rana)",
+    countryCode: "NO",
+    commodityFamily: "steel",
+    cnCode: "7208",
+    productionRoute: "100% Hydro DRI-EAF (EEA EU-ETS)",
+    portHub: "Mo i Rana -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: true,
+    usesSuezCorridor: false,
+    fobPriceEurPerTonne: 668.0,
+    baseSeaFreightCostEurPerTonne: 14.0,
+    seaDistanceNm: 1050,
+    directProcessIntensity: 0.31,
+    defaultValueDirect: 0.55,
+    electricityMwhPerTonne: 0.78,
+    gridIntensityGCo2PerKwh: 18,
+    renewablePpaPct: 98,
+    baselineDomesticCarbonPriceEur: 75.36,
+    euEtsBenchmark: 1.328
+  },
+  {
+    originId: "vietnam",
+    originName: "Vietnam Aluminium (Lam Dong)",
+    countryCode: "VN",
+    commodityFamily: "aluminium",
+    cnCode: "7601",
+    productionRoute: "Alumina-Smelter Blended Grid (VN-ETS)",
+    portHub: "Cai Mep Port -> Rotterdam",
+    isVietnamOrigin: true,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: true,
+    fobPriceEurPerTonne: 2240.0,
+    baseSeaFreightCostEurPerTonne: 46.0,
+    seaDistanceNm: 9680,
+    directProcessIntensity: 1.62,
+    defaultValueDirect: 2.05,
+    electricityMwhPerTonne: 13.8,
+    gridIntensityGCo2PerKwh: 650,
+    renewablePpaPct: 25,
+    baselineDomesticCarbonPriceEur: 18.0,
+    euEtsBenchmark: 1.464
+  },
+  {
+    originId: "india-bf-bof",
+    originName: "India Coal Smelter (Odisha)",
+    countryCode: "IN",
+    commodityFamily: "aluminium",
+    cnCode: "7601",
+    productionRoute: "Captive Thermal Coal Electrolysis",
+    portHub: "Paradip Port -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: true,
+    fobPriceEurPerTonne: 2175.0,
+    baseSeaFreightCostEurPerTonne: 41.0,
+    seaDistanceNm: 7920,
+    directProcessIntensity: 1.78,
+    defaultValueDirect: 2.15,
+    electricityMwhPerTonne: 14.4,
+    gridIntensityGCo2PerKwh: 820,
+    renewablePpaPct: 5,
+    baselineDomesticCarbonPriceEur: 4.0,
+    euEtsBenchmark: 1.464
+  },
+  {
+    originId: "turkey-eaf",
+    originName: "Turkey EAF Remelt (Kocaeli)",
+    countryCode: "TR",
+    commodityFamily: "aluminium",
+    cnCode: "7601",
+    productionRoute: "Secondary Scrap EAF Remelt Billet",
+    portHub: "Derince Port -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: false,
+    fobPriceEurPerTonne: 2310.0,
+    baseSeaFreightCostEurPerTonne: 24.0,
+    seaDistanceNm: 3150,
+    directProcessIntensity: 0.72,
+    defaultValueDirect: 1.2,
+    electricityMwhPerTonne: 1.8,
+    gridIntensityGCo2PerKwh: 440,
+    renewablePpaPct: 35,
+    baselineDomesticCarbonPriceEur: 12.0,
+    euEtsBenchmark: 1.464
+  },
+  {
+    originId: "china-coal",
+    originName: "China Coal Smelter (Shandong)",
+    countryCode: "CN",
+    commodityFamily: "aluminium",
+    cnCode: "7601",
+    productionRoute: "Coal-Grid Primary Electrolysis",
+    portHub: "Qingdao Port -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: false,
+    usesSuezCorridor: true,
+    fobPriceEurPerTonne: 2140.0,
+    baseSeaFreightCostEurPerTonne: 50.0,
+    seaDistanceNm: 11050,
+    directProcessIntensity: 1.84,
+    defaultValueDirect: 2.18,
+    electricityMwhPerTonne: 13.6,
+    gridIntensityGCo2PerKwh: 680,
+    renewablePpaPct: 14,
+    baselineDomesticCarbonPriceEur: 13.5,
+    euEtsBenchmark: 1.464
+  },
+  {
+    originId: "norway-hydro",
+    originName: "Norway Hydro (Sunndalsora)",
+    countryCode: "NO",
+    commodityFamily: "aluminium",
+    cnCode: "7601",
+    productionRoute: "100% Hydro Electrolysis (EEA EU-ETS)",
+    portHub: "Sunndalsora -> Rotterdam",
+    isVietnamOrigin: false,
+    isEeaLinkedEts: true,
+    usesSuezCorridor: false,
+    fobPriceEurPerTonne: 2420.0,
+    baseSeaFreightCostEurPerTonne: 15.0,
+    seaDistanceNm: 820,
+    directProcessIntensity: 1.36,
+    defaultValueDirect: 1.65,
+    electricityMwhPerTonne: 13.1,
+    gridIntensityGCo2PerKwh: 18,
+    renewablePpaPct: 98,
+    baselineDomesticCarbonPriceEur: 75.36,
+    euEtsBenchmark: 1.464
+  }
+];
+
+export function getSupplierOriginsForFamily(
+  commodityFamily: CommodityFamily
+): SupplierOriginProfile[] {
+  const matches = SUPPLIER_ORIGIN_CATALOG.filter((o) => o.commodityFamily === commodityFamily);
+  if (matches.length === 0) {
+    throw new Error(`Unknown commodityFamily '${commodityFamily}'. Expected 'steel' or 'aluminium'.`);
+  }
+  return matches;
+}
+
+export function benchmarkSuppliers(request: SupplierBenchmarkRequest): SupplierBenchmarkResult {
+  if (request.tonnes <= 0) throw new Error("tonnes must be greater than zero.");
+  if (request.reportingYear < 2026 || request.reportingYear > 2034) {
+    throw new Error("reportingYear must be between 2026 and 2034.");
+  }
+  if (request.euEtsPriceEur < 50 || request.euEtsPriceEur > 160) {
+    throw new Error("euEtsPriceEur must be between 50 and 160 EUR/tCO2e.");
+  }
+  if (request.vietnamEtsPriceEurPerTco2 < 0 || request.vietnamEtsPriceEurPerTco2 > 200) {
+    throw new Error("vietnamEtsPriceEurPerTco2 must be between 0 and 200 EUR/tCO2e.");
+  }
+  if (request.vesselSpeedKnots < 10 || request.vesselSpeedKnots > 24) {
+    throw new Error("vesselSpeedKnots must be between 10 and 24 knots.");
+  }
+  if (request.maritimeRoute !== "suez" && request.maritimeRoute !== "cape") {
+    throw new Error("maritimeRoute must be 'suez' or 'cape'.");
+  }
+
+  const origins = getSupplierOriginsForFamily(request.commodityFamily);
+  const phaseOut = getPhaseOutForYear(request.reportingYear);
+  const defaultMarkupFactor = getDefaultMarkupFactor(
+    request.reportingYear,
+    request.dataReportingMode
+  );
+
+  const speedRatio = request.vesselSpeedKnots / REFERENCE_SPEED_KNOTS;
+  const voyageFuelFactor =
+    PROPULSION_FRACTION_AT_REF_SPEED * speedRatio * speedRatio +
+    AUXILIARY_HOTEL_FRACTION_AT_REF_SPEED * (1 / speedRatio);
+
+  const rawEvaluations: SupplierOriginEvaluation[] = origins.map((origin) => {
+    const routeDistanceMult =
+      request.maritimeRoute === "cape" && origin.usesSuezCorridor ? CAPE_REROUTE_MULTIPLIER : 1.0;
+    const routeFreightCostMult =
+      request.maritimeRoute === "cape" && origin.usesSuezCorridor
+        ? CAPE_FREIGHT_COST_MULTIPLIER
+        : 1.0;
+
+    const effectiveSeaDistanceNm = origin.seaDistanceNm * routeDistanceMult;
+    const seaFreightCostPerTonne = origin.baseSeaFreightCostEurPerTonne * routeFreightCostMult;
+    const seaFreightCo2PerTonne =
+      effectiveSeaDistanceNm * REFERENCE_BULK_EMISSION_FACTOR * voyageFuelFactor;
+
+    const directPerTonne =
+      request.dataReportingMode === "default"
+        ? origin.defaultValueDirect
+        : origin.directProcessIntensity;
+
+    const effectiveGrid = origin.gridIntensityGCo2PerKwh * (1 - origin.renewablePpaPct / 100);
+    const scope2PerTonne = (origin.electricityMwhPerTonne * effectiveGrid) / 1000;
+
+    const markedUpDirectTotal = directPerTonne * defaultMarkupFactor * request.tonnes;
+    const freeAllocationAdjustmentTotal =
+      origin.euEtsBenchmark * phaseOut.freeAllocationRetention * request.tonnes;
+
+    const grossChargeableEmissions = Math.max(
+      0,
+      markedUpDirectTotal - freeAllocationAdjustmentTotal
+    );
+    const grossCbamLiabilityEur = grossChargeableEmissions * request.euEtsPriceEur;
+    const grossCbamPerTonneEur = grossCbamLiabilityEur / request.tonnes;
+
+    const domesticCarbonPriceEur = origin.isVietnamOrigin
+      ? request.vietnamEtsPriceEurPerTco2
+      : origin.isEeaLinkedEts
+        ? request.euEtsPriceEur
+        : origin.baselineDomesticCarbonPriceEur;
+
+    const rawDomesticCarbonPaidEur = grossChargeableEmissions * domesticCarbonPriceEur;
+    const art9CarbonCreditEur = Math.min(grossCbamLiabilityEur, rawDomesticCarbonPaidEur);
+    const isCreditCapped =
+      rawDomesticCarbonPaidEur > grossCbamLiabilityEur && grossCbamLiabilityEur > 0;
+
+    const netEuCbamTariffEur = Math.max(0, grossCbamLiabilityEur - art9CarbonCreditEur);
+    const netEuCbamPerTonneEur = netEuCbamTariffEur / request.tonnes;
+    const art9CreditPerTonneEur = art9CarbonCreditEur / request.tonnes;
+    const netCertificatesOwed =
+      request.euEtsPriceEur > 0 ? netEuCbamTariffEur / request.euEtsPriceEur : 0;
+
+    const domesticRetentionSharePct =
+      grossCbamLiabilityEur > 0
+        ? Math.min(100, (art9CarbonCreditEur / grossCbamLiabilityEur) * 100)
+        : 0;
+
+    const cifBaseCostPerTonne = origin.fobPriceEurPerTonne + seaFreightCostPerTonne;
+    const totalCarbonBurdenPerTonne =
+      (rawDomesticCarbonPaidEur + netEuCbamTariffEur) / request.tonnes;
+    const totalLandedCostPerTonne = cifBaseCostPerTonne + totalCarbonBurdenPerTonne;
+    const totalLandedCostShipment = totalLandedCostPerTonne * request.tonnes;
+
+    return {
+      originId: origin.originId,
+      originName: origin.originName,
+      countryCode: origin.countryCode,
+      cnCode: origin.cnCode,
+      productionRoute: origin.productionRoute,
+      portHub: origin.portHub,
+      isVietnamOrigin: origin.isVietnamOrigin,
+      isEeaLinkedEts: origin.isEeaLinkedEts,
+      landedCostRank: 0,
+      directPerTonne: round4(directPerTonne),
+      scope2PerTonne: round4(scope2PerTonne),
+      seaFreightCo2PerTonne: round4(seaFreightCo2PerTonne),
+      effectiveSeaDistanceNm: round2(effectiveSeaDistanceNm),
+      fobPriceEurPerTonne: round2(origin.fobPriceEurPerTonne),
+      seaFreightCostPerTonneEur: round2(seaFreightCostPerTonne),
+      cifBaseCostPerTonneEur: round2(cifBaseCostPerTonne),
+      domesticCarbonPriceEurPerTco2: round2(domesticCarbonPriceEur),
+      grossChargeableEmissionsTotal: round2(grossChargeableEmissions),
+      grossCbamLiabilityEur: round2(grossCbamLiabilityEur),
+      grossCbamPerTonneEur: round2(grossCbamPerTonneEur),
+      art9CarbonCreditEur: round2(art9CarbonCreditEur),
+      art9CreditPerTonneEur: round2(art9CreditPerTonneEur),
+      isCreditCappedAtGrossCbam: isCreditCapped,
+      domesticCarbonRevenueRetainedEur: round2(rawDomesticCarbonPaidEur),
+      domesticRetentionShareOfGrossPct: round2(domesticRetentionSharePct),
+      netCertificatesOwed: round4(netCertificatesOwed),
+      netEuCbamTariffEur: round2(netEuCbamTariffEur),
+      netEuCbamPerTonneEur: round2(netEuCbamPerTonneEur),
+      totalCarbonBurdenPerTonneEur: round2(totalCarbonBurdenPerTonne),
+      totalLandedCostPerTonneEur: round2(totalLandedCostPerTonne),
+      totalLandedCostShipmentEur: round2(totalLandedCostShipment)
+    };
+  });
+
+  const sortedByLanded = [...rawEvaluations].sort((a, b) => {
+    if (a.totalLandedCostPerTonneEur !== b.totalLandedCostPerTonneEur) {
+      return a.totalLandedCostPerTonneEur - b.totalLandedCostPerTonneEur;
+    }
+    return a.originId < b.originId ? -1 : a.originId > b.originId ? 1 : 0;
+  });
+
+  const rankMap = new Map<SupplierOriginId, number>();
+  sortedByLanded.forEach((item, idx) => rankMap.set(item.originId, idx + 1));
+
+  const rankedEvaluations = rawEvaluations.map((item) => ({
+    ...item,
+    landedCostRank: rankMap.get(item.originId) ?? 5
+  }));
+
+  const lowestLanded = sortedByLanded[0];
+  const lowestNetCbam = [...rankedEvaluations].sort((a, b) => {
+    if (a.netEuCbamPerTonneEur !== b.netEuCbamPerTonneEur) {
+      return a.netEuCbamPerTonneEur - b.netEuCbamPerTonneEur;
+    }
+    return a.originId < b.originId ? -1 : a.originId > b.originId ? 1 : 0;
+  })[0];
+
+  const vietnam = rankedEvaluations.find((o) => o.isVietnamOrigin)!;
+  const india = rankedEvaluations.find((o) => o.originId === "india-bf-bof")!;
+  const china = rankedEvaluations.find((o) => o.originId === "china-coal")!;
+
+  const cnCode = origins[0].cnCode;
+  let canonical = `BENCHMARK|${request.commodityFamily}|${cnCode}|${request.reportingYear}|${request.dataReportingMode}|${round2(request.tonnes).toFixed(2)}|${round2(request.euEtsPriceEur).toFixed(2)}|${round2(request.vietnamEtsPriceEurPerTco2).toFixed(2)}|${request.maritimeRoute}|${round2(request.vesselSpeedKnots).toFixed(1)}`;
+  for (const item of rankedEvaluations) {
+    canonical += `|${item.originId}:${item.grossCbamLiabilityEur.toFixed(2)}:${item.art9CarbonCreditEur.toFixed(2)}:${item.netEuCbamTariffEur.toFixed(2)}:${item.totalLandedCostPerTonneEur.toFixed(2)}`;
+  }
+
+  const benchmarkAuditDigest = sha256Hex(canonical);
+
+  return {
+    commodityFamily: request.commodityFamily,
+    cnCode,
+    tonnes: round2(request.tonnes),
+    reportingYear: request.reportingYear,
+    dataReportingMode: request.dataReportingMode,
+    euEtsPriceEur: round2(request.euEtsPriceEur),
+    vietnamEtsPriceEurPerTco2: round2(request.vietnamEtsPriceEurPerTco2),
+    cbamPhaseOutFactor: round4(phaseOut.cbamFactor),
+    freeAllocationRetentionFactor: round4(phaseOut.freeAllocationRetention),
+    defaultMarkupFactor: round4(defaultMarkupFactor),
+    maritimeRoute: request.maritimeRoute,
+    vesselSpeedKnots: round2(request.vesselSpeedKnots),
+    origins: rankedEvaluations,
+    lowestLandedCostOriginId: lowestLanded.originId,
+    lowestLandedCostOriginName: lowestLanded.originName,
+    lowestLandedCostPerTonneEur: lowestLanded.totalLandedCostPerTonneEur,
+    lowestNetCbamOriginId: lowestNetCbam.originId,
+    lowestNetCbamOriginName: lowestNetCbam.originName,
+    lowestNetCbamPerTonneEur: lowestNetCbam.netEuCbamPerTonneEur,
+    vietnamGrossCbamLiabilityEur: vietnam.grossCbamLiabilityEur,
+    vietnamArt9CreditEur: vietnam.art9CarbonCreditEur,
+    vietnamDomesticRevenueRetainedEur: vietnam.domesticCarbonRevenueRetainedEur,
+    vietnamNetEuCbamTariffEur: vietnam.netEuCbamTariffEur,
+    vietnamRetentionShareOfGrossPct: vietnam.domesticRetentionShareOfGrossPct,
+    vietnamCreditCappedAtGrossCbam: vietnam.isCreditCappedAtGrossCbam,
+    vietnamLandedCostRank: vietnam.landedCostRank,
+    vietnamNetCbamSavingsVsIndiaEur: round2(india.netEuCbamTariffEur - vietnam.netEuCbamTariffEur),
+    vietnamNetCbamSavingsVsChinaEur: round2(china.netEuCbamTariffEur - vietnam.netEuCbamTariffEur),
+    benchmarkAuditDigest
+  };
+}
+
+function csvEscape(value: string | number | boolean): string {
+  const str = String(value);
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildCustomsBrokerCsv(
+  benchmark: SupplierBenchmarkResult,
+  importerEori: string
+): string {
+  const headers = [
+    "OriginId",
+    "OriginName",
+    "CountryCode",
+    "CNCode",
+    "ProductionRoute",
+    "ReportingYear",
+    "ReportingMode",
+    "Tonnes",
+    "Direct_tCO2e_per_t",
+    "FOB_EUR_per_t",
+    "SeaFreight_EUR_per_t",
+    "DomesticETS_EUR_per_tCO2e",
+    "GrossCBAM_EUR",
+    "Art9CarbonCredit_EUR",
+    "Art9CreditCapped",
+    "DomesticRevenueRetained_EUR",
+    "NetEuCbamTariff_EUR",
+    "NetEuCbam_EUR_per_t",
+    "TotalLandedRotterdam_EUR_per_t",
+    "LandedCostRank",
+    "ImporterEORI",
+    "Sha256AuditDigest"
+  ];
+
+  const lines = [headers.join(",")];
+  for (const o of benchmark.origins) {
+    lines.push(
+      [
+        o.originId,
+        o.originName,
+        o.countryCode,
+        o.cnCode,
+        o.productionRoute,
+        benchmark.reportingYear,
+        benchmark.dataReportingMode.toUpperCase(),
+        benchmark.tonnes.toFixed(2),
+        o.directPerTonne.toFixed(4),
+        o.fobPriceEurPerTonne.toFixed(2),
+        o.seaFreightCostPerTonneEur.toFixed(2),
+        o.domesticCarbonPriceEurPerTco2.toFixed(2),
+        o.grossCbamLiabilityEur.toFixed(2),
+        o.art9CarbonCreditEur.toFixed(2),
+        o.isCreditCappedAtGrossCbam,
+        o.domesticCarbonRevenueRetainedEur.toFixed(2),
+        o.netEuCbamTariffEur.toFixed(2),
+        o.netEuCbamPerTonneEur.toFixed(2),
+        o.totalLandedCostPerTonneEur.toFixed(2),
+        o.landedCostRank,
+        importerEori,
+        benchmark.benchmarkAuditDigest
+      ]
+        .map(csvEscape)
+        .join(",")
+    );
+  }
+  return `\uFEFF${lines.join("\n")}`;
+}
+
+export function buildCustomsBrokerJson(
+  benchmark: SupplierBenchmarkResult,
+  importerEori: string,
+  verifierAccreditationId: string
+): string {
+  const payload = {
+    schema: "urn:eu:cbam:customs-broker-declaration:2026:v2",
+    regulation: "Regulation (EU) 2023/956 Art. 9 & IR (EU) 2026/1740",
+    importerEori,
+    verifierAccreditationId,
+    declarationParameters: {
+      commodityFamily: benchmark.commodityFamily,
+      cnCode: benchmark.cnCode,
+      tonnes: benchmark.tonnes,
+      reportingYear: benchmark.reportingYear,
+      dataReportingMode: benchmark.dataReportingMode.toUpperCase(),
+      euEtsPriceEur: benchmark.euEtsPriceEur,
+      vietnamPilotEtsPriceEur: benchmark.vietnamEtsPriceEurPerTco2,
+      maritimeRoute: benchmark.maritimeRoute.toUpperCase(),
+      vesselSpeedKnots: benchmark.vesselSpeedKnots,
+      cbamPhaseOutFactor: benchmark.cbamPhaseOutFactor,
+      freeAllocationRetentionFactor: benchmark.freeAllocationRetentionFactor
+    },
+    vietnamFiscalRetentionSummary: {
+      grossCbamLiabilityEur: benchmark.vietnamGrossCbamLiabilityEur,
+      art9ForeignPriceCreditEur: benchmark.vietnamArt9CreditEur,
+      domesticRevenueRetainedInVietnamEur: benchmark.vietnamDomesticRevenueRetainedEur,
+      netEuBorderTariffRemittedEur: benchmark.vietnamNetEuCbamTariffEur,
+      retentionShareOfGrossPct: benchmark.vietnamRetentionShareOfGrossPct,
+      isCreditCappedAtGrossCbam: benchmark.vietnamCreditCappedAtGrossCbam,
+      landedCostRank: benchmark.vietnamLandedCostRank,
+      netCbamSavingsVsIndiaEur: benchmark.vietnamNetCbamSavingsVsIndiaEur,
+      netCbamSavingsVsChinaEur: benchmark.vietnamNetCbamSavingsVsChinaEur
+    },
+    originComparisons: benchmark.origins,
+    cryptographicAudit: {
+      algorithm: "SHA-256",
+      benchmarkAuditDigest: benchmark.benchmarkAuditDigest
+    }
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
 export function issueDigitalProductPassport(request: DppIssueRequest): DigitalProductPassport {
   const calc = calculateCbam(request.calculation);
   const issuedAt = request.issuedAtUtc?.trim() || DEFAULT_DPP_ISSUED_AT_UTC;

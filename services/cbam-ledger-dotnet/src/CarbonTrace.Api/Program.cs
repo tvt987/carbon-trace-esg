@@ -7,6 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<CbamCalculationEngine>();
 builder.Services.AddSingleton<SupplyChainOptimizationEngine>();
 builder.Services.AddSingleton<DigitalProductPassportEngine>();
+builder.Services.AddSingleton<SupplierBenchmarkEngine>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -20,6 +21,7 @@ app.UseCors();
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
+    version = "2.0.0",
     service = "cbam-ledger-dotnet",
     regulation = "EU-CBAM-2026-DEFINITIVE-IR-2026-1740",
     timestampUtc = DateTimeOffset.UtcNow
@@ -31,6 +33,33 @@ app.MapGet("/api/v1/cbam/commodities", () => Results.Ok(new
     euEtsReferencePrices = CommodityCatalog.EuEtsReferencePrices,
     phaseOutSchedule = CommodityCatalog.PhaseOutSchedule
 }));
+
+app.MapGet("/api/v1/cbam/origins", (string? family) =>
+{
+    try
+    {
+        var origins = string.IsNullOrWhiteSpace(family)
+            ? CommodityCatalog.SupplierOrigins
+            : CommodityCatalog.GetSupplierOriginsForFamily(family);
+        return Results.Ok(new { origins });
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+app.MapPost("/api/v1/cbam/supplier-benchmark", (SupplierBenchmarkRequest request, SupplierBenchmarkEngine engine) =>
+{
+    try
+    {
+        return Results.Ok(engine.Benchmark(request));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
 
 app.MapPost("/api/v1/cbam/calculate", (CbamCalculationRequest request, CbamCalculationEngine engine) =>
 {
