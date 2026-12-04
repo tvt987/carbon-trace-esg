@@ -4,7 +4,12 @@ import {
   CbamCalculationResult,
   CommodityProfile
 } from "../engines/cbamEngine";
-import { TRANSLATIONS, TranslationBundle } from "../i18n/translations";
+import { Locale, TRANSLATIONS, TranslationBundle } from "../i18n/translations";
+import {
+  FpsTelemetryAccumulator,
+  clampFrameDelta,
+  expDampAlpha
+} from "../utils/studioMotion";
 
 export type GlobeCameraPreset = "CORRIDOR" | "VIETNAM" | "EU_BORDER" | "POLAR";
 
@@ -13,6 +18,11 @@ interface SupplyChainGlobe3DProps {
   result: CbamCalculationResult;
   renewablePpaPct: number;
   t?: TranslationBundle;
+  isPaused?: boolean;
+  onTogglePause?: () => void;
+  cameraResetSeq?: number;
+  onResetCamera?: () => void;
+  locale?: Locale;
 }
 
 const GLOBE_RADIUS = 2.0;
@@ -216,12 +226,21 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
   profile,
   result,
   renewablePpaPct,
-  t = TRANSLATIONS.en
+  t = TRANSLATIONS.en,
+  isPaused = false,
+  onTogglePause,
+  cameraResetSeq = 0,
+  onResetCamera,
+  locale = "en"
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const syncLoopRef = useRef<(() => void) | null>(null);
   const [cameraPreset, setCameraPreset] = useState<GlobeCameraPreset>("CORRIDOR");
   const [webglOk, setWebglOk] = useState<boolean>(true);
   const presetRef = useRef<GlobeCameraPreset>("CORRIDOR");
+  const isPausedRef = useRef<boolean>(isPaused);
+  isPausedRef.current = isPaused;
 
   // Compute normalized carbon stress [0 = cleanest emerald, 1 = intense terracotta carbon]
   const carbonStress = useMemo(() => {
@@ -275,7 +294,20 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
 
   useEffect(() => {
     targetOrbitRef.current = getCameraTargetSpherical(cameraPreset);
+    syncLoopRef.current?.();
   }, [cameraPreset]);
+
+  useEffect(() => {
+    syncLoopRef.current?.();
+  }, [isPaused]);
+
+  useEffect(() => {
+    if (cameraResetSeq > 0) {
+      setCameraPreset("CORRIDOR");
+      targetOrbitRef.current = getCameraTargetSpherical("CORRIDOR");
+      syncLoopRef.current?.();
+    }
+  }, [cameraResetSeq]);
 
   useEffect(() => {
     const container = hostRef.current;
@@ -453,27 +485,79 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
       renderer.setSize(w, h);
     };
     window.addEventListener("resize", onResize);
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(container);
 
-    // Animation loop
+    // Visibility + IntersectionObserver + Reduced-Motion guarded 60/120Hz rAF loop
     let animId = 0;
-    const clock = new THREE.Clock();
+    let lastFrameTime = 0;
+    let simElapsed = 0;
+    let isTabVisible = typeof document !== "undefined" ? !document.hidden : true;
+    let isInViewport = true;
+    const fpsTracker = new FpsTelemetryAccumulator(500);
+    const reducedMotionMq =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReduced = reducedMotionMq?.matches ?? false;
+    const vesselUpVec = new THREE.Vector3();
 
-    const animate = (): void => {
+    const setFpsLabel = (text: string) => {
+      if (fpsPillRef.current && fpsPillRef.current.textContent !== text) {
+        fpsPillRef.current.textContent = text;
+      }
+    };
+
+    const shouldRun = () => isTabVisible && isInViewport && !isPausedRef.current;
+
+    const stopLoop = () => {
+      if (animId !== 0) {
+        cancelAnimationFrame(animId);
+        animId = 0;
+      }
+      lastFrameTime = 0;
+      fpsTracker.reset(0);
+      setFpsLabel(isPausedRef.current ? "PAUSED | 0.0 ms" : "IDLE | 0.0 ms");
+    };
+
+    const applyCameraFromOrbit = () => {
+      const cur = currentOrbitRef.current;
+      const phi = (90 - cur.lat) * (Math.PI / 180);
+      const theta = (cur.lon + 180) * (Math.PI / 180);
+      camera.position.set(
+        -cur.distance * Math.sin(phi) * Math.cos(theta),
+        cur.distance * Math.cos(phi),
+        cur.distance * Math.sin(phi) * Math.sin(theta)
+      );
+      camera.lookAt(0, 0, 0);
+    };
+
+    const animate = (nowMs: number): void => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
       animId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
+      const dt = lastFrameTime > 0 ? Math.min(clampFrameDelta(nowMs, lastFrameTime, 0.05), 0.05) : 0;
+      lastFrameTime = nowMs;
 
-      // Smooth damped orbit camera positioning
+      const sample = fpsTracker.recordFrame(nowMs);
+      if (sample) {
+        setFpsLabel(prefersReduced ? `REDUCED | ${sample.frameMs.toFixed(1)} ms` : sample.label);
+      }
+
+      const simDt = prefersReduced ? 0 : dt;
+      simElapsed += simDt;
+      const elapsed = simElapsed;
+
+      // Smooth frame-rate independent exponential orbit camera positioning
       const cur = currentOrbitRef.current;
       const tgt = targetOrbitRef.current;
-      const damp = 1 - Math.exp(-5.5 * dt);
+      const damp = dt > 0 ? expDampAlpha(5.5, dt) : 0.08;
       cur.lat += (tgt.lat - cur.lat) * damp;
       cur.lon += (tgt.lon - cur.lon) * damp;
       cur.distance += (tgt.distance - cur.distance) * damp;
-
-      const camPos = latLonToVec3(cur.lat, cur.lon, cur.distance);
-      camera.position.copy(camPos);
-      camera.lookAt(0, 0, 0);
+      applyCameraFromOrbit();
 
       // Animate cargo ships smoothly along maritime curve proportional to speedKnots
       const speedFactor = (stateRef.current.result.vesselSpeedKnots / 20.0) * 0.085;
@@ -482,13 +566,14 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
         const pos = vessel.curve.getPointAt(u);
         const lookAtPos = vessel.curve.getPointAt(Math.min(0.999, u + 0.015));
         vessel.mesh.position.copy(pos);
-        vessel.mesh.up.copy(pos.clone().normalize());
+        vesselUpVec.copy(pos).normalize();
+        vessel.mesh.up.copy(vesselUpVec);
         vessel.mesh.lookAt(lookAtPos);
       }
 
       // Pulse carbon intensity rings
       for (const plume of plumesRef.current) {
-        const pulse = (elapsed * 0.75 + plume.phase) % 1;
+        const pulse = prefersReduced ? 0.35 : (elapsed * 0.75 + plume.phase) % 1;
         const scale = plume.baseScale * (0.65 + pulse * 1.15);
         plume.mesh.scale.set(scale, scale, 1);
         const mat = plume.mesh.material as THREE.MeshBasicMaterial;
@@ -497,22 +582,107 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
 
       renderer.render(scene, camera);
     };
-    animate();
+
+    const startLoop = () => {
+      if (animId !== 0 || !shouldRun()) return;
+      lastFrameTime = 0;
+      fpsTracker.reset(0);
+      animId = requestAnimationFrame(animate);
+    };
+
+    syncLoopRef.current = () => {
+      if (shouldRun()) {
+        startLoop();
+      } else {
+        stopLoop();
+        applyCameraFromOrbit();
+        renderer.render(scene, camera);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReduced = ev.matches;
+    };
+    reducedMotionMq?.addEventListener?.("change", onReducedMotionChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some(
+                (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05
+              );
+              isInViewport = visible;
+              if (visible) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
+
+    applyCameraFromOrbit();
+    renderer.render(scene, camera);
+    if (shouldRun()) {
+      startLoop();
+    } else {
+      stopLoop();
+    }
 
     return () => {
-      cancelAnimationFrame(animId);
+      syncLoopRef.current = null;
+      stopLoop();
+      resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      reducedMotionMq?.removeEventListener?.("change", onReducedMotionChange);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", onResize);
+
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const disposedTexs = new Set<THREE.Texture>();
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
+        const node = obj as {
+          geometry?: THREE.BufferGeometry;
+          material?: THREE.Material | THREE.Material[];
+        };
+        if (node.geometry && !disposedGeos.has(node.geometry)) {
+          node.geometry.dispose();
+          disposedGeos.add(node.geometry);
+        }
+        if (node.material) {
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          for (const mat of mats) {
+            for (const val of Object.values(mat)) {
+              if (val && typeof val === "object" && "isTexture" in val) {
+                const tex = val as THREE.Texture;
+                if (!disposedTexs.has(tex)) {
+                  tex.dispose();
+                  disposedTexs.add(tex);
+                }
+              }
+            }
+            if (!disposedMats.has(mat)) {
+              mat.dispose();
+              disposedMats.add(mat);
+            }
           }
         }
       });
@@ -731,24 +901,60 @@ export const SupplyChainGlobe3D: React.FC<SupplyChainGlobe3DProps> = ({
           </span>
         </div>
 
-        <div className="globe-camera-group" role="group" aria-label="Camera Presets">
-          {(
-            [
-              ["CORRIDOR", t.globeCamCorridor],
-              ["VIETNAM", t.globeCamVietnam],
-              ["EU_BORDER", t.globeCamEuBorder],
-              ["POLAR", t.globeCamPolar]
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`globe-cam-btn ${cameraPreset === id ? "active" : ""}`}
-              onClick={() => setCameraPreset(id)}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="globe-stage-controls">
+          <span
+            className={`fps-telemetry-pill mono ${isPaused ? "paused" : ""}`}
+            title={locale === "vi" ? "Tần số khung hình 3D trực tiếp" : "Live 3D Frame Telemetry"}
+          >
+            <span className="fps-dot" aria-hidden="true" />
+            <span ref={fpsPillRef}>{isPaused ? "PAUSED | 0.0 ms" : "60 FPS | 16.7 ms"}</span>
+          </span>
+
+          <div className="globe-camera-group" role="group" aria-label="Camera Presets">
+            {(
+              [
+                ["CORRIDOR", t.globeCamCorridor],
+                ["VIETNAM", t.globeCamVietnam],
+                ["EU_BORDER", t.globeCamEuBorder],
+                ["POLAR", t.globeCamPolar]
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`globe-cam-btn ${cameraPreset === id ? "active" : ""}`}
+                onClick={() => setCameraPreset(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {(onTogglePause || onResetCamera) && (
+            <div className="globe-action-mini">
+              {onTogglePause && (
+                <button
+                  type="button"
+                  className={`globe-cam-btn ${isPaused ? "active" : ""}`}
+                  onClick={onTogglePause}
+                  title="Space"
+                  aria-pressed={isPaused}
+                >
+                  {isPaused ? (locale === "vi" ? "CHẠY" : "PLAY") : locale === "vi" ? "DỪNG" : "PAUSE"}
+                </button>
+              )}
+              {onResetCamera && (
+                <button
+                  type="button"
+                  className="globe-cam-btn"
+                  onClick={onResetCamera}
+                  title="R"
+                >
+                  {locale === "vi" ? "ĐẶT LẠI" : "RESET"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

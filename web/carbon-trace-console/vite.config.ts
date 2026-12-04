@@ -17,6 +17,9 @@ export default defineConfig({
           if (id.includes("node_modules/react")) {
             return "vendor-react";
           }
+          if (id.includes("src/engines/cbamEngine") || id.includes("src/engines/sha256")) {
+            return "cbam-engine";
+          }
           return undefined;
         }
       }

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   COMMODITY_CATALOG,
   CommodityFamily,
@@ -10,13 +10,13 @@ import {
   benchmarkSuppliers,
   calculateCbam,
   evaluateSupplyQuality,
-  forecastPhaseOut,
   getCommodityProfile,
   issueDigitalProductPassport,
   optimizeSupplyChain
 } from "./engines/cbamEngine";
 import { Locale, TRANSLATIONS } from "./i18n/translations";
 import type { PcafMixState } from "./components/SupplyQualityPanel";
+import { matchStudioShortcut } from "./utils/studioMotion";
 
 // Code-split heavy visualization & workbench modules via React.lazy
 const SupplyChainGlobe3D = lazy(() =>
@@ -27,6 +27,9 @@ const ScopeSankeySvg = lazy(() =>
 );
 const PhaseOutChartSvg = lazy(() =>
   import("./components/PhaseOutChartSvg").then((m) => ({ default: m.PhaseOutChartSvg }))
+);
+const PhaseOutRoiPanel = lazy(() =>
+  import("./components/PhaseOutRoiPanel").then((m) => ({ default: m.PhaseOutRoiPanel }))
 );
 const DppStudioPanel = lazy(() =>
   import("./components/DppStudioPanel").then((m) => ({ default: m.DppStudioPanel }))
@@ -46,6 +49,14 @@ type WorkbenchTab =
   | "dpp_studio"
   | "supplier_benchmark"
   | "pcaf_scrap";
+
+const WORKBENCH_TABS: readonly WorkbenchTab[] = [
+  "globe_calc",
+  "phaseout_roi",
+  "dpp_studio",
+  "supplier_benchmark",
+  "pcaf_scrap"
+];
 
 interface LedgerSkeletonProps {
   label: string;
@@ -78,8 +89,41 @@ function fmtEurCompact(value: number): string {
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>("en");
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("globe_calc");
+  const [isScenePaused, setIsScenePaused] = useState<boolean>(false);
+  const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const action = matchStudioShortcut(ev, WORKBENCH_TABS.length);
+      if (!action) return;
+      switch (action.type) {
+        case "tab":
+          setActiveTab(WORKBENCH_TABS[action.index]);
+          break;
+        case "togglePlay":
+          ev.preventDefault();
+          setIsScenePaused((prev) => !prev);
+          break;
+        case "resetCamera":
+          setCameraResetSeq((n) => n + 1);
+          break;
+        case "toggleLocale":
+          setLocale((prev) => (prev === "en" ? "vi" : "en"));
+          break;
+        case "toggleShortcuts":
+          setShowShortcuts((prev) => !prev);
+          break;
+        case "closeShortcuts":
+          setShowShortcuts(false);
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Shared shipment state across all 5 workbenches
   const [commodityId, setCommodityId] = useState<CommodityId>("steel-bf-bof");
@@ -181,52 +225,35 @@ export const App: React.FC = () => {
     ]
   );
 
-  const phaseOutForecast = useMemo(
-    () =>
-      forecastPhaseOut({
-        commodityId,
-        annualTonnes,
-        baseEuEtsPriceEur: euEtsPriceEur,
-        etsAnnualEscalationPct: etsEscalationPct,
-        renewablePpaPct,
-        greenRenewablePpaPct: greenTargetPpaPct,
-        foreignCarbonPriceEurPerTco2: foreignCarbonPriceEur
-      }),
-    [
-      commodityId,
-      annualTonnes,
-      euEtsPriceEur,
-      etsEscalationPct,
-      renewablePpaPct,
-      greenTargetPpaPct,
-      foreignCarbonPriceEur
-    ]
-  );
-
   const passport = useMemo(
     () =>
-      issueDigitalProductPassport({
-        calculation: calcRequest,
-        importerEori,
-        installationId,
-        verifierAccreditationId
-      }),
-    [calcRequest, importerEori, installationId, verifierAccreditationId]
+      activeTab === "dpp_studio"
+        ? issueDigitalProductPassport({
+            calculation: calcRequest,
+            importerEori,
+            installationId,
+            verifierAccreditationId
+          })
+        : null,
+    [activeTab, calcRequest, importerEori, installationId, verifierAccreditationId]
   );
 
   const supplierBenchmark = useMemo(
     () =>
-      benchmarkSuppliers({
-        commodityFamily: benchmarkFamily,
-        tonnes,
-        reportingYear,
-        dataReportingMode,
-        euEtsPriceEur,
-        vietnamEtsPriceEurPerTco2: vietnamEtsPriceEur,
-        maritimeRoute,
-        vesselSpeedKnots
-      }),
+      activeTab === "supplier_benchmark"
+        ? benchmarkSuppliers({
+            commodityFamily: benchmarkFamily,
+            tonnes,
+            reportingYear,
+            dataReportingMode,
+            euEtsPriceEur,
+            vietnamEtsPriceEurPerTco2: vietnamEtsPriceEur,
+            maritimeRoute,
+            vesselSpeedKnots
+          })
+        : null,
     [
+      activeTab,
       benchmarkFamily,
       tonnes,
       reportingYear,
@@ -240,20 +267,23 @@ export const App: React.FC = () => {
 
   const supplyQuality = useMemo(
     () =>
-      evaluateSupplyQuality({
-        commodityFamily: qualityFamily,
-        tonnes,
-        reportingYear,
-        euEtsPriceEur,
-        foreignCarbonPriceEurPerTco2: foreignCarbonPriceEur,
-        secondaryScrapPct: Math.min(secondaryScrapPct, qualityFamily === "steel" ? 90 : 85),
-        pcafTier1Pct: pcafMix.tier1,
-        pcafTier2Pct: pcafMix.tier2,
-        pcafTier3Pct: pcafMix.tier3,
-        pcafTier4Pct: pcafMix.tier4,
-        pcafTier5Pct: pcafMix.tier5
-      }),
+      activeTab === "pcaf_scrap"
+        ? evaluateSupplyQuality({
+            commodityFamily: qualityFamily,
+            tonnes,
+            reportingYear,
+            euEtsPriceEur,
+            foreignCarbonPriceEurPerTco2: foreignCarbonPriceEur,
+            secondaryScrapPct: Math.min(secondaryScrapPct, qualityFamily === "steel" ? 90 : 85),
+            pcafTier1Pct: pcafMix.tier1,
+            pcafTier2Pct: pcafMix.tier2,
+            pcafTier3Pct: pcafMix.tier3,
+            pcafTier4Pct: pcafMix.tier4,
+            pcafTier5Pct: pcafMix.tier5
+          })
+        : null,
     [
+      activeTab,
       qualityFamily,
       tonnes,
       reportingYear,
@@ -339,6 +369,16 @@ export const App: React.FC = () => {
                   VI
                 </button>
               </div>
+              <button
+                type="button"
+                className={`shortcut-trigger-btn mono ${showShortcuts ? "active" : ""}`}
+                aria-expanded={showShortcuts}
+                aria-label={locale === "vi" ? "Phím tắt Studio (?)" : "Studio Keyboard Shortcuts (?)"}
+                title={locale === "vi" ? "Phím tắt (?)" : "Keyboard Shortcuts (?)"}
+                onClick={() => setShowShortcuts((prev) => !prev)}
+              >
+                ?
+              </button>
             </div>
             <h1 className="brand-title">CarbonTrace ESG</h1>
             <span className="brand-subtitle">{t.subtitle}</span>
@@ -757,6 +797,11 @@ export const App: React.FC = () => {
                       result={calcResult}
                       renewablePpaPct={renewablePpaPct}
                       t={t}
+                      isPaused={isScenePaused}
+                      onTogglePause={() => setIsScenePaused((prev) => !prev)}
+                      cameraResetSeq={cameraResetSeq}
+                      onResetCamera={() => setCameraResetSeq((n) => n + 1)}
+                      locale={locale}
                     />
                   </Suspense>
 
@@ -928,235 +973,31 @@ export const App: React.FC = () => {
           </>
         )}
 
-        {/* TAB 02: 2026-2034 FREE-ALLOCATION PHASE-OUT & DECARBONIZATION ROI */}
+        {/* TAB 02: 2026-2034 FREE-ALLOCATION PHASE-OUT & DECARBONIZATION ROI (LAZY) */}
         {activeTab === "phaseout_roi" && (
-          <div className="control-stack">
-            <section className="ledger-sheet">
-              <div className="sheet-header">
-                <div className="sheet-title-group">
-                  <span className="sheet-kicker">{t.p2Kicker}</span>
-                  <h2 className="sheet-title">{t.p2Title}</h2>
-                </div>
-                <span className="status-badge emerald">
-                  {t.p2BenchmarkPrefix} {phaseOutForecast.commodityName} vs{" "}
-                  {phaseOutForecast.greenComparisonName}
-                </span>
-              </div>
-
-              <div className="sheet-body">
-                <div className="grid-4-kpi">
-                  <div className="control-group">
-                    <div className="control-row">
-                      <label className="control-label" htmlFor="annual-tonnes-slider">
-                        {t.p2AnnualVolume}
-                      </label>
-                      <span className="control-value">
-                        {annualTonnes.toLocaleString("en-US")} t/yr
-                      </span>
-                    </div>
-                    <input
-                      id="annual-tonnes-slider"
-                      type="range"
-                      min={10000}
-                      max={250000}
-                      step={5000}
-                      value={annualTonnes}
-                      onChange={(e) => setAnnualTonnes(Number(e.target.value))}
-                    />
-                  </div>
-
-                  <div className="control-group">
-                    <div className="control-row">
-                      <label className="control-label" htmlFor="ets-esc-slider">
-                        {t.p2EtsEscalation}
-                      </label>
-                      <span className="control-value">+{etsEscalationPct.toFixed(1)}% / yr</span>
-                    </div>
-                    <input
-                      id="ets-esc-slider"
-                      type="range"
-                      min={0}
-                      max={15}
-                      step={0.5}
-                      value={etsEscalationPct}
-                      onChange={(e) => setEtsEscalationPct(Number(e.target.value))}
-                    />
-                  </div>
-
-                  <div className="control-group">
-                    <div className="control-row">
-                      <label className="control-label" htmlFor="green-ppa-slider">
-                        {t.p2GreenTargetPpa}
-                      </label>
-                      <span className="control-value">{greenTargetPpaPct}%</span>
-                    </div>
-                    <input
-                      id="green-ppa-slider"
-                      type="range"
-                      min={20}
-                      max={100}
-                      step={5}
-                      value={greenTargetPpaPct}
-                      onChange={(e) => setGreenTargetPpaPct(Number(e.target.value))}
-                    />
-                  </div>
-
-                  <div className="control-group">
-                    <span className="control-label">{t.p2SwitchCommodity}</span>
-                    <select
-                      className="text-input"
-                      value={commodityId}
-                      onChange={(e) => handleSelectCommodity(e.target.value as CommodityId)}
-                      aria-label="Select Baseline Commodity for 9-Year Forecast"
-                    >
-                      {COMMODITY_CATALOG.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          CN {c.cnCode} — {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="grid-4-kpi">
-              <div className="kpi-card highlight-terracotta">
-                <span className="kpi-label">{t.p2KpiBauDefault}</span>
-                <span className="kpi-value terracotta">
-                  {fmtEurCompact(phaseOutForecast.totalBauDefaultTaxEur)}
-                </span>
-                <span className="kpi-sub">
-                  {t.p2KpiVerifiedBau} {fmtEurCompact(phaseOutForecast.totalBauVerifiedTaxEur)}
-                </span>
-              </div>
-
-              <div className="kpi-card highlight-emerald">
-                <span className="kpi-label">{t.p2KpiGreenSavings}</span>
-                <span className="kpi-value emerald">
-                  {fmtEurCompact(phaseOutForecast.totalNineYearSavingsVsVerifiedEur)}
-                </span>
-                <span className="kpi-sub">
-                  {t.p2KpiVsDefault}{" "}
-                  {fmtEurCompact(phaseOutForecast.totalNineYearSavingsVsDefaultEur)}
-                </span>
-              </div>
-
-              <div className="kpi-card highlight-teal">
-                <span className="kpi-label">{t.p2KpiCapexPayback}</span>
-                <span className="kpi-value teal">
-                  {phaseOutForecast.paybackYearVsVerified
-                    ? `YEAR ${phaseOutForecast.paybackYearVsVerified}`
-                    : "POST-2034"}
-                </span>
-                <span className="kpi-sub">
-                  {t.p2KpiEstCapex} {fmtEurCompact(phaseOutForecast.estimatedGreenCapexEur)}{" "}
-                  (Default: {phaseOutForecast.paybackYearVsDefault ?? "N/A"})
-                </span>
-              </div>
-
-              <div className="kpi-card highlight-slate">
-                <span className="kpi-label">{t.p2KpiRoi}</span>
-                <span className="kpi-value emerald">
-                  {phaseOutForecast.nineYearRoiPctVsVerified >= 0 ? "+" : ""}
-                  {phaseOutForecast.nineYearRoiPctVsVerified.toFixed(1)}%
-                </span>
-                <span className="kpi-sub">
-                  {t.p2KpiVsDefault} +{phaseOutForecast.nineYearRoiPctVsDefault.toFixed(1)}%
-                </span>
-              </div>
-            </section>
-
-            <section className="ledger-sheet">
-              <div className="sheet-header">
-                <div className="sheet-title-group">
-                  <span className="sheet-kicker">{t.p2ChartKicker}</span>
-                  <h2 className="sheet-title">{t.p2ChartTitle}</h2>
-                </div>
-                <div className="globe-legend" style={{ border: "none", padding: 0 }}>
-                  <span className="legend-item">
-                    <span className="legend-swatch" style={{ background: "#c2410c" }} />
-                    {t.p2LegendDefault}
-                  </span>
-                  <span className="legend-item">
-                    <span className="legend-swatch" style={{ background: "#1e293b" }} />
-                    {t.p2LegendVerified}
-                  </span>
-                  <span className="legend-item">
-                    <span className="legend-swatch" style={{ background: "#065f46" }} />
-                    {t.p2LegendGreen}
-                  </span>
-                </div>
-              </div>
-              <div className="sheet-body">
-                <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={340} />}>
-                  <PhaseOutChartSvg
-                    forecast={phaseOutForecast}
-                    selectedYear={selectedForecastYear}
-                    onSelectYear={setSelectedForecastYear}
-                  />
-                </Suspense>
-              </div>
-            </section>
-
-            <section className="ledger-sheet">
-              <div className="sheet-header">
-                <div className="sheet-title-group">
-                  <span className="sheet-kicker">{t.p2TableKicker}</span>
-                  <h2 className="sheet-title">{t.p2TableTitle}</h2>
-                </div>
-              </div>
-              <div className="table-scroll-wrap">
-                <table className="ledger-table">
-                  <thead>
-                    <tr>
-                      <th>Year</th>
-                      <th className="num">CBAM Factor</th>
-                      <th className="num">Free Alloc</th>
-                      <th className="num">Default Markup</th>
-                      <th className="num">EU ETS (EUR/t)</th>
-                      <th className="num">BAU Default Tax</th>
-                      <th className="num">BAU Verified Tax</th>
-                      <th className="num">Green Route Tax</th>
-                      <th className="num">Cumul. Savings (vs Verif.)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {phaseOutForecast.years.map((row) => (
-                      <tr
-                        key={row.year}
-                        className={row.year === selectedForecastYear ? "selected-row" : ""}
-                        onClick={() => setSelectedForecastYear(row.year)}
-                        style={{ cursor: "pointer" }}
-                      >
-                        <td className="mono">
-                          <strong>{row.year}</strong>
-                        </td>
-                        <td className="num">{(row.cbamFactor * 100).toFixed(1)}%</td>
-                        <td className="num">{(row.freeAllocationRetention * 100).toFixed(1)}%</td>
-                        <td className="num">+{((row.defaultMarkupFactor - 1) * 100).toFixed(0)}%</td>
-                        <td className="num">{row.projectedEuEtsPriceEur.toFixed(2)}</td>
-                        <td className="num" style={{ color: "#c2410c" }}>
-                          {fmtEurCompact(row.bauDefaultTaxEur)}
-                        </td>
-                        <td className="num">{fmtEurCompact(row.bauVerifiedTaxEur)}</td>
-                        <td className="num" style={{ color: "#065f46", fontWeight: 700 }}>
-                          {fmtEurCompact(row.greenRouteTaxEur)}
-                        </td>
-                        <td className="num" style={{ color: "#0d9488", fontWeight: 700 }}>
-                          {fmtEurCompact(row.cumulativeSavingsVsVerifiedEur)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
+          <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
+            <PhaseOutRoiPanel
+              commodityId={commodityId}
+              annualTonnes={annualTonnes}
+              euEtsPriceEur={euEtsPriceEur}
+              etsEscalationPct={etsEscalationPct}
+              renewablePpaPct={renewablePpaPct}
+              greenTargetPpaPct={greenTargetPpaPct}
+              foreignCarbonPriceEur={foreignCarbonPriceEur}
+              selectedForecastYear={selectedForecastYear}
+              onChangeAnnualTonnes={setAnnualTonnes}
+              onChangeEtsEscalation={setEtsEscalationPct}
+              onChangeGreenTargetPpa={setGreenTargetPpaPct}
+              onSelectCommodity={handleSelectCommodity}
+              onSelectForecastYear={setSelectedForecastYear}
+              ChartComponent={PhaseOutChartSvg}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {/* TAB 03: EU DIGITAL PRODUCT PASSPORT STUDIO */}
-        {activeTab === "dpp_studio" && (
+        {activeTab === "dpp_studio" && passport && (
           <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
             <DppStudioPanel
               passport={passport}
@@ -1172,7 +1013,7 @@ export const App: React.FC = () => {
         )}
 
         {/* TAB 04: MULTI-ORIGIN SUPPLIER BENCHMARK & VIETNAM ETS CARBON CREDIT OFFSET */}
-        {activeTab === "supplier_benchmark" && (
+        {activeTab === "supplier_benchmark" && supplierBenchmark && (
           <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
             <SupplierBenchmarkPanel
               benchmark={supplierBenchmark}
@@ -1194,7 +1035,7 @@ export const App: React.FC = () => {
         )}
 
         {/* TAB 05: PCAF DATA-QUALITY TIERING (1-5) & SECONDARY RECYCLED SCRAP QUOTA */}
-        {activeTab === "pcaf_scrap" && (
+        {activeTab === "pcaf_scrap" && supplyQuality && (
           <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
             <SupplyQualityPanel
               quality={supplyQuality}
@@ -1223,6 +1064,45 @@ export const App: React.FC = () => {
           <span>{t.footerRight}</span>
         </div>
       </footer>
+
+      {showShortcuts && (
+        <aside
+          className="studio-shortcut-pill"
+          role="dialog"
+          aria-label={locale === "vi" ? "Phím tắt Studio" : "Studio Keyboard Shortcuts"}
+        >
+          <div className="shortcut-pill-head">
+            <span className="mono shortcut-pill-title">
+              {locale === "vi" ? "PHÍM TẮT STUDIO" : "STUDIO SHORTCUTS"}
+            </span>
+            <button
+              type="button"
+              className="action-btn small"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close shortcuts"
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-pill-grid mono">
+            <span className="shortcut-item">
+              <kbd>1-5</kbd> {locale === "vi" ? "Chuyển tab" : "Switch tabs"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>Space</kbd> {locale === "vi" ? "Chạy / Dừng 3D" : "Play / Pause 3D"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>R</kbd> {locale === "vi" ? "Đặt lại camera" : "Reset camera"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>L</kbd> {locale === "vi" ? "Đổi EN / VI" : "Toggle EN / VI"}
+            </span>
+            <span className="shortcut-item">
+              <kbd>?</kbd> {locale === "vi" ? "Bảng phím tắt" : "Toggle legend"}
+            </span>
+          </div>
+        </aside>
+      )}
     </div>
   );
 };
