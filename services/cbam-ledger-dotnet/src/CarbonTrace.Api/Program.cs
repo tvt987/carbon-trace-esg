@@ -8,6 +8,7 @@ builder.Services.AddSingleton<CbamCalculationEngine>();
 builder.Services.AddSingleton<SupplyChainOptimizationEngine>();
 builder.Services.AddSingleton<DigitalProductPassportEngine>();
 builder.Services.AddSingleton<SupplierBenchmarkEngine>();
+builder.Services.AddSingleton<SupplyQualityEngine>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -21,7 +22,7 @@ app.UseCors();
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "ok",
-    version = "2.0.0",
+    version = "3.0.0",
     service = "cbam-ledger-dotnet",
     regulation = "EU-CBAM-2026-DEFINITIVE-IR-2026-1740",
     timestampUtc = DateTimeOffset.UtcNow
@@ -54,6 +55,18 @@ app.MapPost("/api/v1/cbam/supplier-benchmark", (SupplierBenchmarkRequest request
     try
     {
         return Results.Ok(engine.Benchmark(request));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+app.MapPost("/api/v1/cbam/supply-quality", (SupplyQualityRequest request, SupplyQualityEngine engine) =>
+{
+    try
+    {
+        return Results.Ok(engine.Evaluate(request));
     }
     catch (ArgumentException ex)
     {

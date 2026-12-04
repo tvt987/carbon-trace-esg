@@ -180,4 +180,64 @@ public sealed class ApiIntegrationTests(WebApplicationFactory<Program> factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task SupplyQualityEndpoint_ReturnsFivePcafTiersAndWaterfallDecomposition()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/cbam/supply-quality", new SupplyQualityRequest(
+            CommodityFamily: "steel",
+            Tonnes: 10000,
+            ReportingYear: 2026,
+            EuEtsPriceEur: 75.36,
+            SecondaryScrapPct: 15.0,
+            PcafTier1Pct: 15,
+            PcafTier2Pct: 20,
+            PcafTier3Pct: 25,
+            PcafTier4Pct: 25,
+            PcafTier5Pct: 15));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<SupplyQualityResult>();
+        Assert.NotNull(result);
+        Assert.Equal(5, result!.Tiers.Count);
+        Assert.Equal(4, result.Waterfall.Count);
+        Assert.Equal(64, result.QualityAuditDigest.Length);
+        Assert.True(result.TotalOptimizationSavingsEur > 500000);
+    }
+
+    [Fact]
+    public async Task SupplyQualityEndpoint_VerifyTier1And65ScrapReturnsZero2026CbamLiability()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/cbam/supply-quality", new SupplyQualityRequest(
+            CommodityFamily: "steel",
+            Tonnes: 10000,
+            ReportingYear: 2026,
+            EuEtsPriceEur: 75.36,
+            SecondaryScrapPct: 65.0,
+            PcafTier1Pct: 100,
+            PcafTier2Pct: 0,
+            PcafTier3Pct: 0,
+            PcafTier4Pct: 0,
+            PcafTier5Pct: 0));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<SupplyQualityResult>();
+        Assert.NotNull(result);
+        Assert.Equal(0.0, result!.CurrentTotalCbamTaxEur);
+        Assert.Equal("A", result.PcafQualityGrade);
+    }
+
+    [Fact]
+    public async Task SupplyQualityEndpoint_Returns400WhenPcafTiersDoNotSumTo100()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/cbam/supply-quality", new SupplyQualityRequest(
+            CommodityFamily: "steel",
+            PcafTier1Pct: 50,
+            PcafTier2Pct: 20,
+            PcafTier3Pct: 0,
+            PcafTier4Pct: 0,
+            PcafTier5Pct: 0));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

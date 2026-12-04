@@ -12,11 +12,15 @@ export interface TranslationBundle {
   defaultLabel: string;
   langToggleAria: string;
 
-  // 4 Tabs
+  // 5 Tabs
   tab1: string;
   tab2: string;
   tab3: string;
   tab4: string;
+  tab5: string;
+
+  // Lazy Skeleton
+  loadingPanelLabel: string;
 
   // Tab 01 KPIs
   kpiBorderTaxPerTonne: string;
@@ -174,6 +178,37 @@ export interface TranslationBundle {
   p4DigestLabel: string;
   p4PolicyNote: string;
 
+  // Tab 05 PCAF Data-Quality Tiering & Recycled Scrap Quota
+  p5Kicker: string;
+  p5Title: string;
+  p5BtnVerifyOptimize: string;
+  p5BtnLoadStress: string;
+  p5BtnExportDossier: string;
+  p5ScrapSliderLabel: string;
+  p5PcafMixTitle: string;
+  p5PresetAuditGold: string;
+  p5PresetMixedBom: string;
+  p5PresetHighRisk: string;
+  p5KpiWeightedPcaf: string;
+  p5KpiUnverifiedShare: string;
+  p5KpiPunitiveSurcharge: string;
+  p5KpiCurrentBomTax: string;
+  p5KpiScrapAbatement: string;
+  p5KpiOptimalSavings: string;
+  p5ChartKicker: string;
+  p5ChartTitle: string;
+  p5TableKicker: string;
+  p5TableTitle: string;
+  p5ColTier: string;
+  p5ColMethod: string;
+  p5ColShare: string;
+  p5ColFallback: string;
+  p5ColIntensity: string;
+  p5ColTax: string;
+  p5ColSurcharge: string;
+  p5DigestLabel: string;
+  p5PolicyNote: string;
+
   // Footer
   footerLeft: string;
   footerRight: string;
@@ -181,9 +216,9 @@ export interface TranslationBundle {
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
   en: {
-    eyebrow: "EU REGULATION 2023/956 & IR (EU) 2026/1740 // DEFINITIVE CARBON LEDGER v2.0",
+    eyebrow: "EU REGULATION 2023/956 & IR (EU) 2026/1740 // DEFINITIVE CARBON LEDGER v3.0",
     subtitle:
-      "EU CBAM 2026 Definitive Carbon Ledger, Scope 1-2-3 Supply-Chain Twin, Digital Product Passport & Multi-Origin ETS Arbitrage",
+      "EU CBAM 2026 Definitive Carbon Ledger, Scope 1-2-3 Twin, Digital Product Passport, VN-ETS Arbitrage & PCAF Scrap Audit",
     chipEuEts: "EU ETS CARBON PRICE",
     chipCbamTax: "CBAM BORDER TAX",
     chipImoCii: "IMO CII / SPEED",
@@ -192,10 +227,12 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     defaultLabel: "DEFAULT",
     langToggleAria: "Switch Language EN / VI",
 
-    tab1: "01 // 3D GLOBE & CBAM LEDGER",
-    tab2: "02 // 2026-2034 PHASE-OUT ROI",
-    tab3: "03 // DIGITAL PRODUCT PASSPORT",
-    tab4: "04 // 5-ORIGIN & VN-ETS OFFSET",
+    tab1: "01 // 3D GLOBE & CBAM",
+    tab2: "02 // 2026-2034 ROI",
+    tab3: "03 // DIGITAL PASSPORT",
+    tab4: "04 // 5-ORIGIN & VN-ETS",
+    tab5: "05 // PCAF & SCRAP QUOTA",
+    loadingPanelLabel: "HYDRATING DETERMINISTIC LEDGER MODULE...",
 
     kpiBorderTaxPerTonne: "EU BORDER TAX PER TONNE",
     kpiTotalLiability: "TOTAL SHIPMENT CBAM LIABILITY",
@@ -348,15 +385,46 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     p4PolicyNote:
       "ARTICLE 9 MECHANISM: Every EUR 1/tCO2e priced inside Vietnam's Domestic ETS (up to EU ETS parity) deducts EUR 1/tCO2e from EU border tariffs 1-for-1, transferring climate revenue from EU customs to Vietnam's domestic green transition without increasing Rotterdam landed cost.",
 
+    p5Kicker: "PCAF DATA-QUALITY TIERING (SCORE 1-5) // IR (EU) 2026/1740 & RECYCLED SCRAP QUOTA",
+    p5Title: "PCAF Supplier Verification Audit & Secondary Recycled Scrap Arbitrage",
+    p5BtnVerifyOptimize: "VERIFY TIER-1 METERS & BOOST 65% RECYCLED SCRAP",
+    p5BtnLoadStress: "LOAD UNVERIFIED PCAF-4/5 STRESS BASELINE",
+    p5BtnExportDossier: "EXPORT VERIFICATION DOSSIER (.JSON)",
+    p5ScrapSliderLabel: "SECONDARY RECYCLED SCRAP CONTENT",
+    p5PcafMixTitle: "SUPPLIER BOM PCAF DATA-QUALITY ALLOCATION (SUM = 100%)",
+    p5PresetAuditGold: "GOLD STANDARD (100% PCAF-1)",
+    p5PresetMixedBom: "REALISTIC MIXED BOM (PCAF 3.05)",
+    p5PresetHighRisk: "UNVERIFIED DEFAULT RISK (PCAF 4.20)",
+    p5KpiWeightedPcaf: "WEIGHTED PCAF QUALITY SCORE",
+    p5KpiUnverifiedShare: "Unverified default fallback exposure:",
+    p5KpiPunitiveSurcharge: "IR 2026/1740 PUNITIVE SURCHARGE",
+    p5KpiCurrentBomTax: "Active BOM CBAM liability:",
+    p5KpiScrapAbatement: "RECYCLED SCRAP INTENSITY DROP",
+    p5KpiOptimalSavings: "COMBINED TIER-1 + 65% SCRAP SAVINGS",
+    p5ChartKicker: "4-STEP DECARBONIZATION & AUDIT BRIDGE // CLICK ANY WATERFALL COLUMN TO INSPECT",
+    p5ChartTitle: "PCAF Verification & Recycled Scrap CBAM Liability Waterfall",
+    p5TableKicker: "MULTI-TIER SUPPLIER BILL-OF-MATERIALS MRV EXPOSURE LEDGER",
+    p5TableTitle: "PCAF Score 1-5 Verification Matrix & IR (EU) 2026/1740 Default Markup Impact",
+    p5ColTier: "PCAF Score & Verification Tier",
+    p5ColMethod: "CBAM MRV Regime",
+    p5ColShare: "BOM Share",
+    p5ColFallback: "Default Fallback",
+    p5ColIntensity: "Effective (tCO2e/t)",
+    p5ColTax: "Tier CBAM Tax",
+    p5ColSurcharge: "Punitive Penalty",
+    p5DigestLabel: "CROSS-RUNTIME SHA-256 PCAF & SCRAP AUDIT DIGEST (.NET 10 = TS):",
+    p5PolicyNote:
+      "STATUTORY INTERACTION: Under IR (EU) 2026/1740, unverified PCAF Tier 4-5 suppliers forfeit recycled scrap abatement credits and incur full EU default benchmarks escalated by +10% (2026), +20% (2027), and +30% (2028+). Upgrading suppliers to PCAF-1 accredited direct meters unlocks both 1.00x actuals and -74% steel / -92% aluminium recycled scrap intensity cuts.",
+
     footerLeft:
-      "CARBONTRACE ESG v2.0 // DETERMINISTIC .NET 10 + TYPESCRIPT PARITY ENGINE (SHA-256 MERKLE VERIFIED)",
+      "CARBONTRACE ESG v3.0 // DETERMINISTIC .NET 10 + TYPESCRIPT PARITY ENGINE (3x SHA-256 VERIFIED)",
     footerRight:
-      "REGULATION (EU) 2023/956 | IR (EU) 2026/1740 | VN-ETS ART. 9 | ARCHITECT: TRUONG VAN TINH"
+      "REGULATION (EU) 2023/956 | IR (EU) 2026/1740 | VN-ETS ART. 9 | PCAF 1-5 | ARCHITECT: TRUONG VAN TINH"
   },
   vi: {
-    eyebrow: "QUY ĐỊNH EU 2023/956 & IR (EU) 2026/1740 // SỔ CÁI CARBON CHÍNH THỨC v2.0",
+    eyebrow: "QUY ĐỊNH EU 2023/956 & IR (EU) 2026/1740 // SỔ CÁI CARBON CHÍNH THỨC v3.0",
     subtitle:
-      "Hệ Thống Sổ Cái CBAM 2026 Chính Thức, Bản Sao Số Chuỗi Cung Ứng Scope 1-2-3, Hộ Chiếu Số DPP & Định Giá VN-ETS",
+      "Sổ Cái CBAM 2026 Chính Thức, Bản Sao Số Chuỗi Cung Ứng, Hộ Chiếu Số DPP, Định Giá VN-ETS & Kiểm Toán PCAF Phế Liệu",
     chipEuEts: "GIÁ CARBON EU ETS",
     chipCbamTax: "THUẾ BIÊN GIỚI CBAM",
     chipImoCii: "XẾP HẠNG IMO CII",
@@ -365,10 +433,12 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     defaultLabel: "MẶC ĐỊNH",
     langToggleAria: "Chuyển ngôn ngữ EN / VI",
 
-    tab1: "01 // ĐỊA CẦU 3D & SỔ CBAM",
-    tab2: "02 // LỘ TRÌNH 2026-2034 & ROI",
-    tab3: "03 // HỘ CHIẾU SỐ DPP & MERKLE",
-    tab4: "04 // SO SÁNH 5 NGUỒN & VN-ETS",
+    tab1: "01 // ĐỊA CẦU 3D & CBAM",
+    tab2: "02 // LỘ TRÌNH 2026-2034",
+    tab3: "03 // HỘ CHIẾU SỐ DPP",
+    tab4: "04 // 5 NGUỒN & VN-ETS",
+    tab5: "05 // PCAF & PHẾ LIỆU",
+    loadingPanelLabel: "ĐANG NẠP MÔ-ĐUN SỔ CÁI ĐỊNH LƯỢNG...",
 
     kpiBorderTaxPerTonne: "THUẾ BIÊN GIỚI EU / TẤN",
     kpiTotalLiability: "TỔNG NGHĨA VỤ CBAM LÔ HÀNG",
@@ -521,9 +591,40 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     p4PolicyNote:
       "CƠ CHẾ ĐIỀU 9 CBAM: Mỗi 1 EUR/tCO2e được định giá trên Sàn Carbon Việt Nam (VN-ETS, tối đa bằng giá EU ETS) sẽ khấu trừ trực tiếp 1 EUR/tCO2e thuế biên giới EU, giữ lại nguồn thu chuyển đổi xanh cho ngân sách Việt Nam mà không làm tăng giá cập cảng Rotterdam.",
 
+    p5Kicker: "PHÂN HẠNG CHẤT LƯỢNG DỮ LIỆU PCAF (1-5) // IR (EU) 2026/1740 & TỶ LỆ PHẾ LIỆU TÁI CHẾ",
+    p5Title: "Kiểm Toán Chất Lượng Dữ Liệu PCAF & Tối Ưu Tỷ Lệ Phế Liệu Tái Chế",
+    p5BtnVerifyOptimize: "XÁC THỰC ĐO ĐẾM BẬC 1 & NÂNG 65% PHẾ LIỆU TÁI CHẾ",
+    p5BtnLoadStress: "NẠP KỊCH BẢN RỦI RO PCAF-4/5 CHƯA THẨM ĐỊNH",
+    p5BtnExportDossier: "XUẤT HỒ SƠ THẨM ĐỊNH (.JSON)",
+    p5ScrapSliderLabel: "TỶ LỆ PHẾ LIỆU TÁI CHẾ THỨ CẤP",
+    p5PcafMixTitle: "PHÂN BỔ CHẤT LƯỢNG DỮ LIỆU PCAF NHÀ CUNG CẤP (TỔNG = 100%)",
+    p5PresetAuditGold: "CHUẨN VÀNG (100% PCAF-1)",
+    p5PresetMixedBom: "HỖN HỢP THỰC TẾ (PCAF 3.05)",
+    p5PresetHighRisk: "RỦI RO MẶC ĐỊNH CAO (PCAF 4.20)",
+    p5KpiWeightedPcaf: "ĐIỂM CHẤT LƯỢNG PCAF BÌNH QUÂN",
+    p5KpiUnverifiedShare: "Tỷ trọng bị áp phạt mặc định EU:",
+    p5KpiPunitiveSurcharge: "PHỤ PHÍ PHẠT IR (EU) 2026/1740",
+    p5KpiCurrentBomTax: "Thuế CBAM danh mục hiện tại:",
+    p5KpiScrapAbatement: "GIẢM PHÁT THẢI NHỜ PHẾ LIỆU",
+    p5KpiOptimalSavings: "TỔNG TIẾT KIỆM BẬC 1 + 65% PHẾ LIỆU",
+    p5ChartKicker: "CẦU GIẢM PHÁT THẢI 4 BƯỚC // NHẤP VÀO CỘT THÁC NƯỚC ĐỂ XEM CHI TIẾT",
+    p5ChartTitle: "Biểu Đồ Thác Nước Nghĩa Vụ CBAM: Thẩm Định PCAF & Phế Liệu Tái Chế",
+    p5TableKicker: "SỔ CÁI RỦI RO MRV ĐA TẦNG NHÀ CUNG CẤP (BILL OF MATERIALS)",
+    p5TableTitle: "Ma Trận Thẩm Định PCAF Bậc 1-5 & Tác Động Hệ Số Phạt IR (EU) 2026/1740",
+    p5ColTier: "Điểm PCAF & Cấp Độ Thẩm Định",
+    p5ColMethod: "Chế Độ MRV CBAM",
+    p5ColShare: "Tỷ Trọng BOM",
+    p5ColFallback: "Áp Mặc Định",
+    p5ColIntensity: "Cường Độ (tCO2e/t)",
+    p5ColTax: "Thuế CBAM Bậc",
+    p5ColSurcharge: "Tiền Phạt Thêm",
+    p5DigestLabel: "MÃ KIỂM TOÁN SHA-256 PCAF & PHẾ LIỆU (.NET 10 = TS):",
+    p5PolicyNote:
+      "TƯƠNG TÁC PHÁP LÝ: Theo IR (EU) 2026/1740, nhà cung cấp PCAF Bậc 4-5 chưa thẩm định sẽ mất quyền khấu trừ phát thải phế liệu tái chế và chịu mức mặc định cộng phạt +10% (2026), +20% (2027), +30% (2028+). Nâng cấp đo đếm trực tiếp PCAF-1 mở khóa đồng thời hệ số thực tế 1.00x và giảm -74% thép / -92% nhôm phế liệu.",
+
     footerLeft:
-      "CARBONTRACE ESG v2.0 // ĐỘNG CƠ ĐỒNG NHẤT .NET 10 + TYPESCRIPT (XÁC THỰC MERKLE SHA-256)",
+      "CARBONTRACE ESG v3.0 // ĐỘNG CƠ ĐỒNG NHẤT .NET 10 + TYPESCRIPT (3x XÁC THỰC SHA-256)",
     footerRight:
-      "QUY ĐỊNH (EU) 2023/956 | IR (EU) 2026/1740 | VN-ETS ĐIỀU 9 | KIẾN TRÚC SƯ: TRƯƠNG VĂN TÌNH"
+      "QUY ĐỊNH (EU) 2023/956 | IR (EU) 2026/1740 | VN-ETS Đ.9 | PCAF 1-5 | KIẾN TRÚC SƯ: TRƯƠNG VĂN TÌNH"
   }
 };

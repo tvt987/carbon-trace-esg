@@ -1,4 +1,12 @@
 import { describe, expect, it } from "vitest";
+import indexHtmlRaw from "../../index.html?raw";
+import appSourceRaw from "../App.tsx?raw";
+import globeSourceRaw from "../components/SupplyChainGlobe3D.tsx?raw";
+import sankeySourceRaw from "../components/ScopeSankeySvg.tsx?raw";
+import phaseOutSourceRaw from "../components/PhaseOutChartSvg.tsx?raw";
+import dppSourceRaw from "../components/DppStudioPanel.tsx?raw";
+import benchmarkSourceRaw from "../components/SupplierBenchmarkPanel.tsx?raw";
+import qualitySourceRaw from "../components/SupplyQualityPanel.tsx?raw";
 import { sha256Hex } from "./sha256";
 import {
   COMMODITY_CATALOG,
@@ -8,13 +16,16 @@ import {
   benchmarkSuppliers,
   buildCustomsBrokerCsv,
   buildCustomsBrokerJson,
+  buildVerificationDossierJson,
   calculateCbam,
+  evaluateSupplyQuality,
   forecastPhaseOut,
   getDefaultMarkupFactor,
   getSupplierOriginsForFamily,
   issueDigitalProductPassport,
   optimizeSupplyChain,
-  resolveImoCiiRating
+  resolveImoCiiRating,
+  resolvePcafGrade
 } from "./cbamEngine";
 import { TRANSLATIONS } from "../i18n/translations";
 
@@ -779,6 +790,319 @@ describe("Bilingual EN / VI Translation Completeness & Zero-Emoji Discipline", (
       for (const value of Object.values(bundle)) {
         expect(emojiPattern.test(value)).toBe(false);
       }
+    }
+  });
+});
+
+describe("PCAF Data-Quality Tiering (Score 1-5) & Secondary Recycled Scrap Quota Engine (v3.0)", () => {
+  const canonicalQualityReq = {
+    commodityFamily: "steel" as const,
+    tonnes: 10000,
+    reportingYear: 2026,
+    euEtsPriceEur: 75.36,
+    foreignCarbonPriceEurPerTco2: 0,
+    secondaryScrapPct: 15,
+    pcafTier1Pct: 15,
+    pcafTier2Pct: 20,
+    pcafTier3Pct: 25,
+    pcafTier4Pct: 25,
+    pcafTier5Pct: 15
+  };
+
+  it("evaluates PCAF tiers 1-5 with strictly monotonic intensity and punitive default surcharges", () => {
+    const res = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      pcafTier1Pct: 20,
+      pcafTier2Pct: 20,
+      pcafTier3Pct: 20,
+      pcafTier4Pct: 20,
+      pcafTier5Pct: 20
+    });
+
+    expect(res.tiers).toHaveLength(5);
+    expect(res.weightedPcafScore).toBe(3.0);
+    expect(res.pcafQualityGrade).toBe("C");
+    expect(res.unverifiedDefaultExposurePct).toBe(50);
+
+    for (let i = 1; i < res.tiers.length; i++) {
+      expect(res.tiers[i].effectiveIntensityPerTonne).toBeGreaterThan(
+        res.tiers[i - 1].effectiveIntensityPerTonne
+      );
+      expect(res.tiers[i].tierCbamTaxEur).toBeGreaterThan(res.tiers[i - 1].tierCbamTaxEur);
+      expect(res.tiers[i].tierPunitiveSurchargeEur).toBeGreaterThan(
+        res.tiers[i - 1].tierPunitiveSurchargeEur
+      );
+    }
+    expect(res.tiers[0].tierPunitiveSurchargeEur).toBe(0);
+  });
+
+  it("escalates IR (EU) 2026/1740 punitive default surcharge across 2026 (+10%) -> 2027 (+20%) -> 2028 (+30%)", () => {
+    const y2026 = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      reportingYear: 2026,
+      pcafTier1Pct: 0,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 100,
+      pcafTier5Pct: 0
+    });
+    const y2027 = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      reportingYear: 2027,
+      pcafTier1Pct: 0,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 100,
+      pcafTier5Pct: 0
+    });
+    const y2028 = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      reportingYear: 2028,
+      pcafTier1Pct: 0,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 100,
+      pcafTier5Pct: 0
+    });
+
+    expect(y2026.defaultMarkupFactor).toBe(1.1);
+    expect(y2027.defaultMarkupFactor).toBe(1.2);
+    expect(y2028.defaultMarkupFactor).toBe(1.3);
+    expect(y2028.pcafAuditPenaltyEliminatedEur).toBeGreaterThan(
+      y2027.pcafAuditPenaltyEliminatedEur
+    );
+    expect(y2027.pcafAuditPenaltyEliminatedEur).toBeGreaterThan(
+      y2026.pcafAuditPenaltyEliminatedEur
+    );
+  });
+
+  it("slashes Steel (CN 7208) direct intensity monotonically across 0% -> 90% secondary scrap (-74% factor)", () => {
+    const levels = [0, 20, 45, 65, 90];
+    const runs = levels.map((scrap) =>
+      evaluateSupplyQuality({
+        ...canonicalQualityReq,
+        reportingYear: 2030,
+        euEtsPriceEur: 82.32,
+        secondaryScrapPct: scrap,
+        pcafTier1Pct: 100,
+        pcafTier2Pct: 0,
+        pcafTier3Pct: 0,
+        pcafTier4Pct: 0,
+        pcafTier5Pct: 0
+      })
+    );
+
+    expect(runs[0].scrapEmissionReductionFactorPct).toBe(74);
+    expect(runs[0].activeScrapBlendedDirectPerTonne).toBe(1.98);
+    expect(runs[runs.length - 1].scrapIntensitySavingsPct).toBeCloseTo(66.6, 1);
+
+    for (let i = 1; i < runs.length; i++) {
+      expect(runs[i].activeScrapBlendedDirectPerTonne).toBeLessThan(
+        runs[i - 1].activeScrapBlendedDirectPerTonne
+      );
+      expect(runs[i].currentTotalCbamTaxEur).toBeLessThanOrEqual(
+        runs[i - 1].currentTotalCbamTaxEur
+      );
+    }
+  });
+
+  it("slashes Aluminium (CN 7601) direct intensity across 0% -> 85% secondary scrap (-92% factor)", () => {
+    const virgin = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      commodityFamily: "aluminium",
+      reportingYear: 2034,
+      euEtsPriceEur: 82.32,
+      secondaryScrapPct: 0,
+      pcafTier1Pct: 100,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 0,
+      pcafTier5Pct: 0
+    });
+    const recycled = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      commodityFamily: "aluminium",
+      reportingYear: 2034,
+      euEtsPriceEur: 82.32,
+      secondaryScrapPct: 85,
+      pcafTier1Pct: 100,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 0,
+      pcafTier5Pct: 0
+    });
+
+    expect(virgin.cnCode).toBe("7601");
+    expect(virgin.scrapEmissionReductionFactorPct).toBe(92);
+    expect(recycled.scrapIntensitySavingsPct).toBeCloseTo(78.2, 1);
+    expect(recycled.currentTotalCbamTaxEur).toBeLessThan(virgin.currentTotalCbamTaxEur * 0.23);
+  });
+
+  it("eliminates 2026 CBAM tax completely when verifying Tier-1 meters & boosting 65% recycled scrap", () => {
+    const baseline = evaluateSupplyQuality(canonicalQualityReq);
+    const optimized = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      secondaryScrapPct: 65,
+      pcafTier1Pct: 100,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 0,
+      pcafTier5Pct: 0
+    });
+
+    expect(baseline.currentTotalCbamTaxEur).toBeGreaterThan(550_000);
+    expect(baseline.optimalTier1Scrap65TaxEur).toBe(0);
+    expect(optimized.currentTotalCbamTaxEur).toBe(0);
+    expect(optimized.weightedPcafScore).toBe(1.0);
+    expect(optimized.pcafQualityGrade).toBe("A");
+    expect(optimized.unverifiedDefaultExposurePct).toBe(0);
+  });
+
+  it("denies recycled scrap abatement credit on unverified PCAF-4/5 default-fallback volume", () => {
+    const unverified0 = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      secondaryScrapPct: 0,
+      pcafTier1Pct: 0,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 100,
+      pcafTier5Pct: 0
+    });
+    const unverified65 = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      secondaryScrapPct: 65,
+      pcafTier1Pct: 0,
+      pcafTier2Pct: 0,
+      pcafTier3Pct: 0,
+      pcafTier4Pct: 100,
+      pcafTier5Pct: 0
+    });
+
+    expect(unverified65.currentTotalCbamTaxEur).toBe(unverified0.currentTotalCbamTaxEur);
+    expect(unverified65.tier1VerifiedCurrentScrapTaxEur).toBe(0);
+  });
+
+  it("decomposes 4-step waterfall savings accurately from current BOM to Tier-1 + 65% scrap", () => {
+    const res = evaluateSupplyQuality({
+      ...canonicalQualityReq,
+      reportingYear: 2030,
+      euEtsPriceEur: 82.32,
+      secondaryScrapPct: 20
+    });
+
+    expect(res.waterfall).toHaveLength(4);
+    expect(res.pcafAuditPenaltyEliminatedEur + res.scrapDecarbAdditionalSavingsEur).toBeCloseTo(
+      res.totalOptimizationSavingsEur,
+      2
+    );
+  });
+
+  it("computes exact 2026 zero-CBAM scrap cutoff threshold and null in 2034", () => {
+    const y2026 = evaluateSupplyQuality(canonicalQualityReq);
+    const y2034 = evaluateSupplyQuality({ ...canonicalQualityReq, reportingYear: 2034 });
+
+    expect(y2026.netZeroScrapThresholdPct).not.toBeNull();
+    expect(y2026.netZeroScrapThresholdPct!).toBeGreaterThan(46.5);
+    expect(y2026.netZeroScrapThresholdPct!).toBeLessThan(47.0);
+    expect(y2034.netZeroScrapThresholdPct).toBeNull();
+  });
+
+  it("maps weighted PCAF quality scores monotonically across grades A through E", () => {
+    expect(resolvePcafGrade(1.0)).toBe("A");
+    expect(resolvePcafGrade(1.85)).toBe("B");
+    expect(resolvePcafGrade(2.75)).toBe("C");
+    expect(resolvePcafGrade(3.55)).toBe("D");
+    expect(resolvePcafGrade(4.4)).toBe("E");
+  });
+
+  it("produces deterministic 64-char SHA-256 qualityAuditDigest matching .NET 10 byte-for-byte", () => {
+    const run1 = evaluateSupplyQuality(canonicalQualityReq);
+    const run2 = evaluateSupplyQuality(canonicalQualityReq);
+    const run65 = evaluateSupplyQuality({ ...canonicalQualityReq, secondaryScrapPct: 65 });
+
+    expect(run1.qualityAuditDigest).toHaveLength(64);
+    expect(run1.qualityAuditDigest).toBe(run2.qualityAuditDigest);
+    expect(run1.qualityAuditDigest).not.toBe(run65.qualityAuditDigest);
+    // Exact bit-for-bit cross-runtime SHA-256 parity with .NET 10 SupplyQualityEngine
+    expect(run1.qualityAuditDigest).toBe(
+      "fe4829f42af16d8bf933c1049accd164af3f4982fccb91b2c6e20ac86afca146"
+    );
+  });
+
+  it("rejects out-of-range scrap quotas and non-100% PCAF tier sums cleanly", () => {
+    expect(() =>
+      evaluateSupplyQuality({ ...canonicalQualityReq, secondaryScrapPct: 95 })
+    ).toThrow(/secondaryScrapPct/i);
+    expect(() =>
+      evaluateSupplyQuality({
+        ...canonicalQualityReq,
+        commodityFamily: "aluminium",
+        secondaryScrapPct: 90
+      })
+    ).toThrow(/secondaryScrapPct/i);
+    expect(() =>
+      evaluateSupplyQuality({
+        ...canonicalQualityReq,
+        pcafTier1Pct: 10,
+        pcafTier2Pct: 10,
+        pcafTier3Pct: 10,
+        pcafTier4Pct: 10,
+        pcafTier5Pct: 10
+      })
+    ).toThrow(/sum to 100/i);
+  });
+
+  it("exports structured JSON Verification Dossier stamped with SHA-256 qualityAuditDigest", () => {
+    const res = evaluateSupplyQuality(canonicalQualityReq);
+    const raw = buildVerificationDossierJson(
+      res,
+      "NL821495023B01",
+      "INST-VN-HT-0042",
+      "EU-CBAM-VER-2026-DE-091"
+    );
+    const parsed = JSON.parse(raw);
+
+    expect(parsed.schema).toBe("urn:eu:cbam:pcaf-verification-dossier:2026:v3");
+    expect(parsed.declarantMetadata.importerEori).toBe("NL821495023B01");
+    expect(parsed.pcafTierBreakdown).toHaveLength(5);
+    expect(parsed.decarbonizationWaterfall).toHaveLength(4);
+    expect(parsed.cryptographicAudit.qualityAuditDigest).toBe(res.qualityAuditDigest);
+  });
+});
+
+describe("v3.0 Security Hardening (Strict OWASP CSP, React.lazy & Zero-SAST Guards)", () => {
+  it("enforces Strict OWASP Content-Security-Policy meta tag in index.html without unsafe-eval", () => {
+    expect(indexHtmlRaw).toContain('http-equiv="Content-Security-Policy"');
+    expect(indexHtmlRaw).toContain("default-src 'self'");
+    expect(indexHtmlRaw).toContain("script-src 'self'");
+    expect(indexHtmlRaw).toContain("object-src 'none'");
+    expect(indexHtmlRaw).not.toContain("unsafe-eval");
+  });
+
+  it("code-splits all heavy visualization and workbench panels via React.lazy and Suspense", () => {
+    expect(appSourceRaw).toContain("Suspense");
+    expect(appSourceRaw).toContain('import("./components/SupplyChainGlobe3D")');
+    expect(appSourceRaw).toContain('import("./components/ScopeSankeySvg")');
+    expect(appSourceRaw).toContain('import("./components/PhaseOutChartSvg")');
+    expect(appSourceRaw).toContain('import("./components/DppStudioPanel")');
+    expect(appSourceRaw).toContain('import("./components/SupplierBenchmarkPanel")');
+    expect(appSourceRaw).toContain('import("./components/SupplyQualityPanel")');
+  });
+
+  it("enforces zero innerHTML, dangerouslySetInnerHTML, or eval across UI components", () => {
+    const sources = [
+      appSourceRaw,
+      globeSourceRaw,
+      sankeySourceRaw,
+      phaseOutSourceRaw,
+      dppSourceRaw,
+      benchmarkSourceRaw,
+      qualitySourceRaw
+    ];
+    for (const content of sources) {
+      expect(content).not.toMatch(/dangerouslySetInnerHTML/);
+      expect(content).not.toMatch(/\.innerHTML\b/);
+      expect(content).not.toMatch(/\beval\s*\(/);
     }
   });
 });

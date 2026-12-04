@@ -206,7 +206,7 @@ select {
   max-width: 1480px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0;
 }
 
@@ -333,6 +333,80 @@ select {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+}
+
+.grid-5-pcaf {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pcaf-slider-box {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Nordic Paper Lazy Skeleton Loader */
+.skeleton-sheet {
+  background: linear-gradient(180deg, #f8faf7 0%, #edf2ea 100%);
+  border: 1px solid var(--border-hairline);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton-bar {
+  height: 14px;
+  background: linear-gradient(90deg, #dde6da 25%, #edf2ea 50%, #dde6da 75%);
+  background-size: 200% 100%;
+  animation: nordic-shimmer 1.6s infinite linear;
+}
+
+.skeleton-bar.wide {
+  width: 62%;
+}
+
+.skeleton-bar.mid {
+  width: 40%;
+}
+
+.skeleton-grid-lines {
+  flex: 1;
+  min-height: 140px;
+  border: 1px dashed var(--border-hairline);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 27px,
+    rgba(159, 176, 156, 0.25) 28px
+  );
+}
+
+.skeleton-caption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--emerald);
+  text-transform: uppercase;
+}
+
+@keyframes nordic-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 /* KPI Cards */
@@ -907,6 +981,10 @@ input[type="range"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .grid-5-pcaf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .tabs-inner {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -921,12 +999,20 @@ input[type="range"] {
     border-right: none;
   }
 
+  .tab-btn.tab-btn-fifth {
+    grid-column: 1 / -1;
+    border-right: none;
+  }
+
   .tab-btn.active {
     border-bottom: 2px solid var(--emerald);
   }
 }
 
 @media (max-width: 680px) {
+  .grid-5-pcaf {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .masthead,
   .tabs-bar,
   .workspace-main,

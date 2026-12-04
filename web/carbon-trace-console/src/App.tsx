@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { Suspense, lazy, useMemo, useState } from "react";
 import {
   COMMODITY_CATALOG,
   CommodityFamily,
@@ -9,19 +9,57 @@ import {
   MaritimeRouteId,
   benchmarkSuppliers,
   calculateCbam,
+  evaluateSupplyQuality,
   forecastPhaseOut,
   getCommodityProfile,
   issueDigitalProductPassport,
   optimizeSupplyChain
 } from "./engines/cbamEngine";
 import { Locale, TRANSLATIONS } from "./i18n/translations";
-import { SupplyChainGlobe3D } from "./components/SupplyChainGlobe3D";
-import { ScopeSankeySvg } from "./components/ScopeSankeySvg";
-import { PhaseOutChartSvg } from "./components/PhaseOutChartSvg";
-import { DppStudioPanel } from "./components/DppStudioPanel";
-import { SupplierBenchmarkPanel } from "./components/SupplierBenchmarkPanel";
+import type { PcafMixState } from "./components/SupplyQualityPanel";
 
-type WorkbenchTab = "globe_calc" | "phaseout_roi" | "dpp_studio" | "supplier_benchmark";
+// Code-split heavy visualization & workbench modules via React.lazy
+const SupplyChainGlobe3D = lazy(() =>
+  import("./components/SupplyChainGlobe3D").then((m) => ({ default: m.SupplyChainGlobe3D }))
+);
+const ScopeSankeySvg = lazy(() =>
+  import("./components/ScopeSankeySvg").then((m) => ({ default: m.ScopeSankeySvg }))
+);
+const PhaseOutChartSvg = lazy(() =>
+  import("./components/PhaseOutChartSvg").then((m) => ({ default: m.PhaseOutChartSvg }))
+);
+const DppStudioPanel = lazy(() =>
+  import("./components/DppStudioPanel").then((m) => ({ default: m.DppStudioPanel }))
+);
+const SupplierBenchmarkPanel = lazy(() =>
+  import("./components/SupplierBenchmarkPanel").then((m) => ({
+    default: m.SupplierBenchmarkPanel
+  }))
+);
+const SupplyQualityPanel = lazy(() =>
+  import("./components/SupplyQualityPanel").then((m) => ({ default: m.SupplyQualityPanel }))
+);
+
+type WorkbenchTab =
+  | "globe_calc"
+  | "phaseout_roi"
+  | "dpp_studio"
+  | "supplier_benchmark"
+  | "pcaf_scrap";
+
+interface LedgerSkeletonProps {
+  label: string;
+  height?: number;
+}
+
+const LedgerSkeleton: React.FC<LedgerSkeletonProps> = ({ label, height = 340 }) => (
+  <div className="skeleton-sheet" style={{ minHeight: height }} role="status" aria-live="polite">
+    <div className="skeleton-bar wide" />
+    <div className="skeleton-bar mid" />
+    <div className="skeleton-grid-lines" />
+    <span className="skeleton-caption">{label}</span>
+  </div>
+);
 
 function fmtEur(value: number): string {
   return `EUR ${value.toLocaleString("en-US", {
@@ -43,7 +81,7 @@ export const App: React.FC = () => {
 
   const t = TRANSLATIONS[locale];
 
-  // Shared shipment state across all 4 workbenches
+  // Shared shipment state across all 5 workbenches
   const [commodityId, setCommodityId] = useState<CommodityId>("steel-bf-bof");
   const [tonnes, setTonnes] = useState<number>(10000);
   const [reportingYear, setReportingYear] = useState<number>(2026);
@@ -72,6 +110,17 @@ export const App: React.FC = () => {
   // Tab 04: Multi-Origin Supplier Benchmark & Vietnam Pilot Domestic ETS
   const [benchmarkFamily, setBenchmarkFamily] = useState<CommodityFamily>("steel");
   const [vietnamEtsPriceEur, setVietnamEtsPriceEur] = useState<number>(25);
+
+  // Tab 05: PCAF Data-Quality Tiering (Score 1-5) & Secondary Recycled Scrap Quota
+  const [qualityFamily, setQualityFamily] = useState<CommodityFamily>("steel");
+  const [secondaryScrapPct, setSecondaryScrapPct] = useState<number>(15);
+  const [pcafMix, setPcafMix] = useState<PcafMixState>({
+    tier1: 15,
+    tier2: 20,
+    tier3: 25,
+    tier4: 25,
+    tier5: 15
+  });
 
   const activeProfile = useMemo(() => getCommodityProfile(commodityId), [commodityId]);
 
@@ -189,11 +238,45 @@ export const App: React.FC = () => {
     ]
   );
 
+  const supplyQuality = useMemo(
+    () =>
+      evaluateSupplyQuality({
+        commodityFamily: qualityFamily,
+        tonnes,
+        reportingYear,
+        euEtsPriceEur,
+        foreignCarbonPriceEurPerTco2: foreignCarbonPriceEur,
+        secondaryScrapPct: Math.min(secondaryScrapPct, qualityFamily === "steel" ? 90 : 85),
+        pcafTier1Pct: pcafMix.tier1,
+        pcafTier2Pct: pcafMix.tier2,
+        pcafTier3Pct: pcafMix.tier3,
+        pcafTier4Pct: pcafMix.tier4,
+        pcafTier5Pct: pcafMix.tier5
+      }),
+    [
+      qualityFamily,
+      tonnes,
+      reportingYear,
+      euEtsPriceEur,
+      foreignCarbonPriceEur,
+      secondaryScrapPct,
+      pcafMix
+    ]
+  );
+
   const handleSelectCommodity = (id: CommodityId): void => {
     const profile = getCommodityProfile(id);
     setCommodityId(id);
     setRenewablePpaPct(profile.defaultRenewablePpaPct);
     setForeignCarbonPriceEur(profile.defaultForeignCarbonPriceEur);
+  };
+
+  const handleChangeQualityFamily = (family: CommodityFamily): void => {
+    setQualityFamily(family);
+    const maxScrap = family === "steel" ? 90 : 85;
+    if (secondaryScrapPct > maxScrap) {
+      setSecondaryScrapPct(maxScrap);
+    }
   };
 
   const applyHighCarbonScenario = (): void => {
@@ -218,6 +301,16 @@ export const App: React.FC = () => {
     setForeignCarbonPriceEur(12);
     setVesselSpeedKnots(14);
     setMaritimeRoute("suez");
+  };
+
+  const handleVerifyTier1AndBoost65Scrap = (): void => {
+    setPcafMix({ tier1: 100, tier2: 0, tier3: 0, tier4: 0, tier5: 0 });
+    setSecondaryScrapPct(65);
+  };
+
+  const handleLoadUnverifiedStressBaseline = (): void => {
+    setPcafMix({ tier1: 5, tier2: 5, tier3: 15, tier4: 45, tier5: 30 });
+    setSecondaryScrapPct(10);
   };
 
   const isCleanCorridor = calcResult.cbamTaxPerTonneEur <= 15 && dataReportingMode === "actual";
@@ -284,7 +377,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Navigation Tabs — Crisp 4-Column Architectural Strip */}
+      {/* Navigation Tabs — Single-Row 5-Column Architectural Strip */}
       <nav className="tabs-bar" aria-label="Workbench Navigation">
         <div className="tabs-inner">
           <button
@@ -314,6 +407,13 @@ export const App: React.FC = () => {
             onClick={() => setActiveTab("supplier_benchmark")}
           >
             {t.tab4}
+          </button>
+          <button
+            type="button"
+            className={`tab-btn tab-btn-fifth ${activeTab === "pcaf_scrap" ? "active" : ""}`}
+            onClick={() => setActiveTab("pcaf_scrap")}
+          >
+            {t.tab5}
           </button>
         </div>
       </nav>
@@ -403,7 +503,6 @@ export const App: React.FC = () => {
                 </div>
 
                 <div className="sheet-body control-stack">
-                  {/* Quick Comparison Triggers */}
                   <div className="control-group">
                     <span className="control-label">{t.quickScenario}</span>
                     <div className="quick-scenario-bar">
@@ -424,7 +523,6 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Covered CN-Code Commodity Selector */}
                   <div className="control-group">
                     <span className="control-label">{t.commodityRouteLabel}</span>
                     <div className="preset-grid">
@@ -447,7 +545,6 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Actual vs EU Default Punitive Markup */}
                   <div className="control-group">
                     <div className="control-row">
                       <span className="control-label">{t.mrvRegimeLabel}</span>
@@ -476,7 +573,6 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Reporting Year */}
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="year-slider">
@@ -497,7 +593,6 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* EU ETS Reference Quarter & Price */}
                   <div className="control-group">
                     <div className="control-row">
                       <span className="control-label">{t.euEtsPriceLabel}</span>
@@ -532,7 +627,6 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* Shipment Tonnage */}
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="tonnes-slider">
@@ -551,7 +645,6 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* Renewable PPA % */}
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="ppa-slider">
@@ -570,7 +663,6 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* Maritime Slow-Steaming Speed */}
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="speed-slider">
@@ -591,7 +683,6 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* Maritime Corridor */}
                   <div className="control-group">
                     <span className="control-label">{t.maritimeCorridorLabel}</span>
                     <div className="segmented-control">
@@ -612,7 +703,6 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Foreign Carbon Price Credit */}
                   <div className="control-group">
                     <div className="control-row">
                       <label className="control-label" htmlFor="foreign-price-slider">
@@ -633,7 +723,6 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  {/* Optional Annex II Indirect Stress Test */}
                   {!activeProfile.indirectCoveredByCbam && (
                     <label className="checkbox-row">
                       <input
@@ -651,7 +740,6 @@ export const App: React.FC = () => {
 
               {/* Right Visualization & Ledger Stack */}
               <div className="control-stack">
-                {/* Interactive Three.js 3D Global Supply-Chain Emissions Globe */}
                 <section className="ledger-sheet">
                   <div className="sheet-header">
                     <div className="sheet-title-group">
@@ -663,12 +751,14 @@ export const App: React.FC = () => {
                     </span>
                   </div>
 
-                  <SupplyChainGlobe3D
-                    profile={activeProfile}
-                    result={calcResult}
-                    renewablePpaPct={renewablePpaPct}
-                    t={t}
-                  />
+                  <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={440} />}>
+                    <SupplyChainGlobe3D
+                      profile={activeProfile}
+                      result={calcResult}
+                      renewablePpaPct={renewablePpaPct}
+                      t={t}
+                    />
+                  </Suspense>
 
                   <div className="sheet-body" style={{ paddingTop: 14, paddingBottom: 14 }}>
                     <div className="formula-strip">
@@ -694,7 +784,6 @@ export const App: React.FC = () => {
                   </div>
                 </section>
 
-                {/* Analytical SVG Scope 1-2-3 Sankey Breakdown */}
                 <section className="ledger-sheet">
                   <div className="sheet-header">
                     <div className="sheet-title-group">
@@ -706,11 +795,14 @@ export const App: React.FC = () => {
                     </span>
                   </div>
                   <div className="sheet-body">
-                    <ScopeSankeySvg result={calcResult} t={t} />
+                    <Suspense
+                      fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={352} />}
+                    >
+                      <ScopeSankeySvg result={calcResult} t={t} />
+                    </Suspense>
                   </div>
                 </section>
 
-                {/* Detailed Per-Stage Audit Ledger Table */}
                 <section className="ledger-sheet">
                   <div className="sheet-header">
                     <div className="sheet-title-group">
@@ -739,9 +831,7 @@ export const App: React.FC = () => {
                           <td className="num">
                             {(calcResult.upstreamOrePerTonne * calcResult.tonnes).toLocaleString(
                               "en-US",
-                              {
-                                maximumFractionDigits: 1
-                              }
+                              { maximumFractionDigits: 1 }
                             )}
                           </td>
                           <td className="mono">DPP Provenance</td>
@@ -787,9 +877,7 @@ export const App: React.FC = () => {
                           <td className="num">
                             {(calcResult.seaFreightPerTonne * calcResult.tonnes).toLocaleString(
                               "en-US",
-                              {
-                                maximumFractionDigits: 1
-                              }
+                              { maximumFractionDigits: 1 }
                             )}
                           </td>
                           <td className="mono">IMO CII Rating {calcResult.imoCiiRating}</td>
@@ -801,9 +889,7 @@ export const App: React.FC = () => {
                           <td className="num">
                             {(calcResult.portClearancePerTonne * calcResult.tonnes).toLocaleString(
                               "en-US",
-                              {
-                                maximumFractionDigits: 1
-                              }
+                              { maximumFractionDigits: 1 }
                             )}
                           </td>
                           <td className="mono">Shore-Power Terminal</td>
@@ -934,7 +1020,6 @@ export const App: React.FC = () => {
               </div>
             </section>
 
-            {/* 4 CFO KPI Cards */}
             <section className="grid-4-kpi">
               <div className="kpi-card highlight-terracotta">
                 <span className="kpi-label">{t.p2KpiBauDefault}</span>
@@ -982,7 +1067,6 @@ export const App: React.FC = () => {
               </div>
             </section>
 
-            {/* Interactive SVG Phase-Out Chart */}
             <section className="ledger-sheet">
               <div className="sheet-header">
                 <div className="sheet-title-group">
@@ -1005,15 +1089,16 @@ export const App: React.FC = () => {
                 </div>
               </div>
               <div className="sheet-body">
-                <PhaseOutChartSvg
-                  forecast={phaseOutForecast}
-                  selectedYear={selectedForecastYear}
-                  onSelectYear={setSelectedForecastYear}
-                />
+                <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={340} />}>
+                  <PhaseOutChartSvg
+                    forecast={phaseOutForecast}
+                    selectedYear={selectedForecastYear}
+                    onSelectYear={setSelectedForecastYear}
+                  />
+                </Suspense>
               </div>
             </section>
 
-            {/* Full 9-Year Financial Schedule Table */}
             <section className="ledger-sheet">
               <div className="sheet-header">
                 <div className="sheet-title-group">
@@ -1072,36 +1157,63 @@ export const App: React.FC = () => {
 
         {/* TAB 03: EU DIGITAL PRODUCT PASSPORT STUDIO */}
         {activeTab === "dpp_studio" && (
-          <DppStudioPanel
-            passport={passport}
-            importerEori={importerEori}
-            installationId={installationId}
-            verifierAccreditationId={verifierAccreditationId}
-            onChangeImporterEori={setImporterEori}
-            onChangeInstallationId={setInstallationId}
-            onChangeVerifierId={setVerifierAccreditationId}
-            t={t}
-          />
+          <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
+            <DppStudioPanel
+              passport={passport}
+              importerEori={importerEori}
+              installationId={installationId}
+              verifierAccreditationId={verifierAccreditationId}
+              onChangeImporterEori={setImporterEori}
+              onChangeInstallationId={setInstallationId}
+              onChangeVerifierId={setVerifierAccreditationId}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {/* TAB 04: MULTI-ORIGIN SUPPLIER BENCHMARK & VIETNAM ETS CARBON CREDIT OFFSET */}
         {activeTab === "supplier_benchmark" && (
-          <SupplierBenchmarkPanel
-            benchmark={supplierBenchmark}
-            commodityFamily={benchmarkFamily}
-            vietnamEtsPriceEur={vietnamEtsPriceEur}
-            reportingYear={reportingYear}
-            tonnes={tonnes}
-            dataReportingMode={dataReportingMode}
-            maritimeRoute={maritimeRoute}
-            importerEori={importerEori}
-            verifierAccreditationId={verifierAccreditationId}
-            onChangeCommodityFamily={setBenchmarkFamily}
-            onChangeVietnamEtsPrice={setVietnamEtsPriceEur}
-            onChangeReportingYear={setReportingYear}
-            onChangeTonnes={setTonnes}
-            t={t}
-          />
+          <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
+            <SupplierBenchmarkPanel
+              benchmark={supplierBenchmark}
+              commodityFamily={benchmarkFamily}
+              vietnamEtsPriceEur={vietnamEtsPriceEur}
+              reportingYear={reportingYear}
+              tonnes={tonnes}
+              dataReportingMode={dataReportingMode}
+              maritimeRoute={maritimeRoute}
+              importerEori={importerEori}
+              verifierAccreditationId={verifierAccreditationId}
+              onChangeCommodityFamily={setBenchmarkFamily}
+              onChangeVietnamEtsPrice={setVietnamEtsPriceEur}
+              onChangeReportingYear={setReportingYear}
+              onChangeTonnes={setTonnes}
+              t={t}
+            />
+          </Suspense>
+        )}
+
+        {/* TAB 05: PCAF DATA-QUALITY TIERING (1-5) & SECONDARY RECYCLED SCRAP QUOTA */}
+        {activeTab === "pcaf_scrap" && (
+          <Suspense fallback={<LedgerSkeleton label={t.loadingPanelLabel} height={520} />}>
+            <SupplyQualityPanel
+              quality={supplyQuality}
+              commodityFamily={qualityFamily}
+              secondaryScrapPct={secondaryScrapPct}
+              pcafMix={pcafMix}
+              reportingYear={reportingYear}
+              importerEori={importerEori}
+              installationId={installationId}
+              verifierAccreditationId={verifierAccreditationId}
+              onChangeCommodityFamily={handleChangeQualityFamily}
+              onChangeSecondaryScrapPct={setSecondaryScrapPct}
+              onChangePcafMix={setPcafMix}
+              onChangeReportingYear={setReportingYear}
+              onVerifyTier1AndBoost65Scrap={handleVerifyTier1AndBoost65Scrap}
+              onLoadUnverifiedStressBaseline={handleLoadUnverifiedStressBaseline}
+              t={t}
+            />
+          </Suspense>
         )}
       </main>
 

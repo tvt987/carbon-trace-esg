@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
-  title: CarbonTrace ESG — EU CBAM 2026 Definitive Carbon Ledger & DPP API
-  version: 2.0.0
+  title: CarbonTrace ESG — EU CBAM 2026 Definitive Carbon Ledger, DPP & PCAF Audit API
+  version: 3.0.0
   description: >
     Deterministic .NET 10 calculation engine for EU CBAM 2026 Definitive Period certificate
     liability (Regulation (EU) 2023/956 & IR (EU) 2026/1740), Scope 1-2-3 maritime slow-steaming
     supply-chain optimization (IMO CII cubic law), 2026-2034 free-allocation phase-out CapEx ROI,
     Multi-Origin 5-Country CBAM Arbitrage with Vietnam Pilot Domestic ETS Article 9 credit offsets,
-    and W3C Verifiable JSON-LD Digital Product Passports sealed with SHA-256 Merkle proofs.
+    PCAF Score 1-5 Data-Quality Tiering & Secondary Recycled Scrap Quota arbitrage, and W3C
+    Verifiable JSON-LD Digital Product Passports sealed with SHA-256 Merkle proofs.
   contact:
     name: Truong Van Tinh
     url: https://github.com/tvt987/carbon-trace-esg
@@ -194,6 +195,25 @@ paths:
                 $ref: "#/components/schemas/SupplierBenchmarkResult"
         "400":
           description: Invalid benchmark request parameters
+  /api/v1/cbam/supply-quality:
+    post:
+      summary: Evaluate PCAF Score 1-5 multi-tier supplier data-quality punitive default surcharges, secondary recycled scrap abatement (-74% steel / -92% aluminium), and 4-step CBAM decarbonization waterfall
+      operationId: evaluateSupplyQuality
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplyQualityRequest"
+      responses:
+        "200":
+          description: PCAF 1-5 tier breakdown, recycled scrap savings, 4-step waterfall, and cross-runtime SHA-256 qualityAuditDigest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplyQualityResult"
+        "400":
+          description: Invalid scrap percentage, unknown commodity family, or PCAF shares not summing to 100%
 components:
   schemas:
     CommodityProfile:
@@ -529,3 +549,73 @@ components:
         vietnamNetCbamSavingsVsIndiaEur: { type: number }
         vietnamNetCbamSavingsVsChinaEur: { type: number }
         benchmarkAuditDigest: { type: string }
+    SupplyQualityRequest:
+      type: object
+      properties:
+        commodityFamily: { type: string, enum: [steel, aluminium], default: steel }
+        tonnes: { type: number, minimum: 1, default: 10000 }
+        reportingYear: { type: integer, minimum: 2026, maximum: 2034, default: 2026 }
+        euEtsPriceEur: { type: number, minimum: 50, maximum: 160, default: 75.36 }
+        foreignCarbonPriceEurPerTco2: { type: number, minimum: 0, maximum: 200, default: 0 }
+        secondaryScrapPct: { type: number, minimum: 0, maximum: 90, default: 15 }
+        pcafTier1Pct: { type: number, minimum: 0, maximum: 100, default: 15 }
+        pcafTier2Pct: { type: number, minimum: 0, maximum: 100, default: 20 }
+        pcafTier3Pct: { type: number, minimum: 0, maximum: 100, default: 25 }
+        pcafTier4Pct: { type: number, minimum: 0, maximum: 100, default: 25 }
+        pcafTier5Pct: { type: number, minimum: 0, maximum: 100, default: 15 }
+    PcafTierEvaluation:
+      type: object
+      properties:
+        tierScore: { type: integer, minimum: 1, maximum: 5 }
+        tierCode: { type: string }
+        tierName: { type: string }
+        methodology: { type: string }
+        bomSharePct: { type: number }
+        tonnes: { type: number }
+        defaultFallbackSharePct: { type: number }
+        effectiveIntensityPerTonne: { type: number }
+        tierEmissionsTotal: { type: number }
+        tierFreeAllocationTotal: { type: number }
+        tierCertificatesOwed: { type: number }
+        tierCbamTaxEur: { type: number }
+        tierPunitiveSurchargeEur: { type: number }
+    SupplyQualityWaterfallStep:
+      type: object
+      properties:
+        stepId: { type: string }
+        label: { type: string }
+        taxEur: { type: number }
+        taxPerTonneEur: { type: number }
+        deltaFromPreviousEur: { type: number }
+        effectiveIntensityPerTonne: { type: number }
+    SupplyQualityResult:
+      type: object
+      properties:
+        commodityFamily: { type: string }
+        cnCode: { type: string }
+        tonnes: { type: number }
+        reportingYear: { type: integer }
+        euEtsPriceEur: { type: number }
+        defaultMarkupFactor: { type: number }
+        secondaryScrapPct: { type: number }
+        maxScrapPct: { type: number }
+        scrapEmissionReductionFactorPct: { type: number }
+        weightedPcafScore: { type: number }
+        pcafQualityGrade: { type: string, enum: [A, B, C, D, E] }
+        unverifiedDefaultExposurePct: { type: number }
+        currentTotalCbamTaxEur: { type: number }
+        totalPcafPunitiveSurchargeEur: { type: number }
+        pcafAuditPenaltyEliminatedEur: { type: number }
+        optimalTier1Scrap65TaxEur: { type: number }
+        scrapDecarbAdditionalSavingsEur: { type: number }
+        totalOptimizationSavingsEur: { type: number }
+        netZeroScrapThresholdPct: { type: number, nullable: true }
+        tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PcafTierEvaluation"
+        waterfall:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplyQualityWaterfallStep"
+        qualityAuditDigest: { type: string }

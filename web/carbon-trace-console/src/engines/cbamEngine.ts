@@ -1553,6 +1553,444 @@ export function buildCustomsBrokerJson(
   return JSON.stringify(payload, null, 2);
 }
 
+export interface SupplyQualityRequest {
+  commodityFamily: CommodityFamily;
+  tonnes: number;
+  reportingYear: number;
+  euEtsPriceEur: number;
+  foreignCarbonPriceEurPerTco2: number;
+  secondaryScrapPct: number;
+  pcafTier1Pct: number;
+  pcafTier2Pct: number;
+  pcafTier3Pct: number;
+  pcafTier4Pct: number;
+  pcafTier5Pct: number;
+}
+
+export interface PcafTierEvaluation {
+  tierScore: number;
+  tierCode: string;
+  tierName: string;
+  methodology: string;
+  bomSharePct: number;
+  tonnes: number;
+  defaultFallbackSharePct: number;
+  effectiveIntensityPerTonne: number;
+  tierEmissionsTotal: number;
+  tierFreeAllocationTotal: number;
+  tierCertificatesOwed: number;
+  tierCbamTaxEur: number;
+  tierPunitiveSurchargeEur: number;
+}
+
+export interface SupplyQualityWaterfallStep {
+  stepId: string;
+  label: string;
+  taxEur: number;
+  taxPerTonneEur: number;
+  deltaFromPreviousEur: number;
+  effectiveIntensityPerTonne: number;
+}
+
+export interface SupplyQualityResult {
+  commodityFamily: CommodityFamily;
+  cnCode: string;
+  tonnes: number;
+  reportingYear: number;
+  euEtsPriceEur: number;
+  foreignCarbonPriceEurPerTco2: number;
+  cbamPhaseOutFactor: number;
+  freeAllocationRetentionFactor: number;
+  defaultMarkupFactor: number;
+  defaultMarkupPenaltyPct: number;
+  secondaryScrapPct: number;
+  maxScrapPct: number;
+  scrapEmissionReductionFactorPct: number;
+  primaryVirginDirectPerTonne: number;
+  activeScrapBlendedDirectPerTonne: number;
+  scrapIntensitySavingsPct: number;
+  weightedPcafScore: number;
+  pcafQualityGrade: "A" | "B" | "C" | "D" | "E";
+  unverifiedDefaultExposurePct: number;
+  currentWeightedIntensityPerTonne: number;
+  currentTotalCertificatesOwed: number;
+  currentTotalCbamTaxEur: number;
+  currentCbamTaxPerTonneEur: number;
+  totalPcafPunitiveSurchargeEur: number;
+  worstCaseDefaultVirginTaxEur: number;
+  tier1VerifiedCurrentScrapTaxEur: number;
+  pcafAuditPenaltyEliminatedEur: number;
+  optimalTier1Scrap65TaxEur: number;
+  scrapDecarbAdditionalSavingsEur: number;
+  totalOptimizationSavingsEur: number;
+  netZeroScrapThresholdPct: number | null;
+  tiers: PcafTierEvaluation[];
+  waterfall: SupplyQualityWaterfallStep[];
+  qualityAuditDigest: string;
+}
+
+export const STEEL_PRIMARY_DIRECT_ACTUAL = 1.98;
+export const STEEL_PRIMARY_DEFAULT_BASE = 2.21;
+export const STEEL_EU_ETS_BENCHMARK = 1.328;
+export const STEEL_SCRAP_REDUCTION_FACTOR = 0.74;
+export const STEEL_MAX_SCRAP_PCT = 90.0;
+
+export const ALUMINIUM_PRIMARY_DIRECT_ACTUAL = 1.72;
+export const ALUMINIUM_PRIMARY_DEFAULT_BASE = 2.08;
+export const ALUMINIUM_EU_ETS_BENCHMARK = 1.464;
+export const ALUMINIUM_SCRAP_REDUCTION_FACTOR = 0.92;
+export const ALUMINIUM_MAX_SCRAP_PCT = 85.0;
+
+export const TARGET_OPTIMAL_SCRAP_PCT = 65.0;
+export const TIER2_AUDIT_UNCERTAINTY_BUFFER = 1.02;
+export const TIER5_WORST_DECILE_UPLIFT = 1.08;
+
+export function resolvePcafGrade(weightedPcafScore: number): "A" | "B" | "C" | "D" | "E" {
+  if (weightedPcafScore <= 1.4) return "A";
+  if (weightedPcafScore <= 2.2) return "B";
+  if (weightedPcafScore <= 3.0) return "C";
+  if (weightedPcafScore <= 3.8) return "D";
+  return "E";
+}
+
+function computeUniformSupplyTax(
+  intensityPerTonne: number,
+  benchmark: number,
+  freeAllocRetention: number,
+  tonnes: number,
+  abroadCreditRatio: number,
+  euEtsPriceEur: number
+): number {
+  const emissions = intensityPerTonne * tonnes;
+  const freeAlloc = benchmark * freeAllocRetention * tonnes;
+  const chargeable = Math.max(0, emissions - freeAlloc);
+  const certs = chargeable * (1 - abroadCreditRatio);
+  return certs * euEtsPriceEur;
+}
+
+export function evaluateSupplyQuality(request: SupplyQualityRequest): SupplyQualityResult {
+  if (request.commodityFamily !== "steel" && request.commodityFamily !== "aluminium") {
+    throw new Error("commodityFamily must be 'steel' or 'aluminium'.");
+  }
+  if (request.tonnes <= 0) throw new Error("tonnes must be greater than zero.");
+  if (request.reportingYear < 2026 || request.reportingYear > 2034) {
+    throw new Error("reportingYear must be between 2026 and 2034.");
+  }
+  if (request.euEtsPriceEur < 50 || request.euEtsPriceEur > 160) {
+    throw new Error("euEtsPriceEur must be between 50 and 160 EUR/tCO2e.");
+  }
+  if (request.foreignCarbonPriceEurPerTco2 < 0 || request.foreignCarbonPriceEurPerTco2 > 200) {
+    throw new Error("foreignCarbonPriceEurPerTco2 must be between 0 and 200 EUR/tCO2e.");
+  }
+
+  const isSteel = request.commodityFamily === "steel";
+  const maxScrapPct = isSteel ? STEEL_MAX_SCRAP_PCT : ALUMINIUM_MAX_SCRAP_PCT;
+  if (request.secondaryScrapPct < 0 || request.secondaryScrapPct > maxScrapPct) {
+    throw new Error(
+      `secondaryScrapPct must be between 0 and ${maxScrapPct}% for ${request.commodityFamily}.`
+    );
+  }
+
+  const shares = [
+    request.pcafTier1Pct,
+    request.pcafTier2Pct,
+    request.pcafTier3Pct,
+    request.pcafTier4Pct,
+    request.pcafTier5Pct
+  ];
+  if (shares.some((s) => s < 0 || s > 100)) {
+    throw new Error("Each PCAF tier share must be between 0 and 100%.");
+  }
+  const shareSum = shares.reduce((acc, v) => acc + v, 0);
+  if (Math.abs(shareSum - 100.0) > 0.05) {
+    throw new Error(`PCAF tier shares must sum to 100.0% (received ${shareSum.toFixed(2)}%).`);
+  }
+
+  const cnCode = isSteel ? "7208" : "7601";
+  const primaryActual = isSteel ? STEEL_PRIMARY_DIRECT_ACTUAL : ALUMINIUM_PRIMARY_DIRECT_ACTUAL;
+  const primaryDefault = isSteel ? STEEL_PRIMARY_DEFAULT_BASE : ALUMINIUM_PRIMARY_DEFAULT_BASE;
+  const benchmark = isSteel ? STEEL_EU_ETS_BENCHMARK : ALUMINIUM_EU_ETS_BENCHMARK;
+  const scrapReduction = isSteel ? STEEL_SCRAP_REDUCTION_FACTOR : ALUMINIUM_SCRAP_REDUCTION_FACTOR;
+
+  const phaseOut = getPhaseOutForYear(request.reportingYear);
+  const defaultMarkupFactor = getDefaultMarkupFactor(request.reportingYear, "default");
+  const abroadCreditRatio = Math.min(
+    1,
+    Math.max(0, request.foreignCarbonPriceEurPerTco2 / request.euEtsPriceEur)
+  );
+
+  const scrapFactor = 1 - (request.secondaryScrapPct / 100) * scrapReduction;
+  const activeScrapBlendedDirect = primaryActual * scrapFactor;
+  const scrapIntensitySavingsPct = (1 - scrapFactor) * 100;
+
+  const tierSpecs = [
+    {
+      score: 1,
+      code: "PCAF-1",
+      name: "Accredited Direct Metering (CEMS)",
+      method: "VERIFIED_ACTUAL",
+      sharePct: request.pcafTier1Pct,
+      fallbackPct: 0,
+      effectiveIntensity: activeScrapBlendedDirect
+    },
+    {
+      score: 2,
+      code: "PCAF-2",
+      name: "Audited Facility Activity Invoices",
+      method: "AUDITED_ACTIVITY",
+      sharePct: request.pcafTier2Pct,
+      fallbackPct: 0,
+      effectiveIntensity: activeScrapBlendedDirect * TIER2_AUDIT_UNCERTAINTY_BUFFER
+    },
+    {
+      score: 3,
+      code: "PCAF-3",
+      name: "Physical Activity Proxy (50/50 Split)",
+      method: "HYBRID_50_DEFAULT",
+      sharePct: request.pcafTier3Pct,
+      fallbackPct: 50,
+      effectiveIntensity:
+        0.5 * activeScrapBlendedDirect + 0.5 * primaryDefault * defaultMarkupFactor
+    },
+    {
+      score: 4,
+      code: "PCAF-4",
+      name: "Spend-Based Sector Proxy (Unverified)",
+      method: "DEFAULT_MARKUP",
+      sharePct: request.pcafTier4Pct,
+      fallbackPct: 100,
+      effectiveIntensity: primaryDefault * defaultMarkupFactor
+    },
+    {
+      score: 5,
+      code: "PCAF-5",
+      name: "Missing Telemetry Worst-Decile Proxy",
+      method: "DEFAULT_WORST_DECILE",
+      sharePct: request.pcafTier5Pct,
+      fallbackPct: 100,
+      effectiveIntensity: primaryDefault * TIER5_WORST_DECILE_UPLIFT * defaultMarkupFactor
+    }
+  ];
+
+  const tiers: PcafTierEvaluation[] = [];
+  let weightedPcafScore = 0;
+  let unverifiedDefaultExposurePct = 0;
+  let currentWeightedIntensity = 0;
+  let currentTotalCertificates = 0;
+  let currentTotalTaxEur = 0;
+  let totalPunitiveSurchargeEur = 0;
+
+  for (const t of tierSpecs) {
+    const weight = t.sharePct / 100;
+    const tierTonnes = request.tonnes * weight;
+    const tierEmissions = t.effectiveIntensity * tierTonnes;
+    const tierFreeAlloc = benchmark * phaseOut.freeAllocationRetention * tierTonnes;
+    const tierGrossChargeable = Math.max(0, tierEmissions - tierFreeAlloc);
+    const tierCerts = tierGrossChargeable * (1 - abroadCreditRatio);
+    const tierTax = tierCerts * request.euEtsPriceEur;
+
+    const tier1RefChargeable = Math.max(0, activeScrapBlendedDirect * tierTonnes - tierFreeAlloc);
+    const tier1RefTax = tier1RefChargeable * (1 - abroadCreditRatio) * request.euEtsPriceEur;
+    const tierSurcharge = Math.max(0, tierTax - tier1RefTax);
+
+    weightedPcafScore += t.score * weight;
+    unverifiedDefaultExposurePct += t.sharePct * (t.fallbackPct / 100);
+    currentWeightedIntensity += t.effectiveIntensity * weight;
+    currentTotalCertificates += tierCerts;
+    currentTotalTaxEur += tierTax;
+    totalPunitiveSurchargeEur += tierSurcharge;
+
+    tiers.push({
+      tierScore: t.score,
+      tierCode: t.code,
+      tierName: t.name,
+      methodology: t.method,
+      bomSharePct: round2(t.sharePct),
+      tonnes: round2(tierTonnes),
+      defaultFallbackSharePct: round2(t.fallbackPct),
+      effectiveIntensityPerTonne: round4(t.effectiveIntensity),
+      tierEmissionsTotal: round2(tierEmissions),
+      tierFreeAllocationTotal: round2(tierFreeAlloc),
+      tierCertificatesOwed: round4(tierCerts),
+      tierCbamTaxEur: round2(tierTax),
+      tierPunitiveSurchargeEur: round2(tierSurcharge)
+    });
+  }
+
+  const worstDefaultVirginIntensity = primaryDefault * defaultMarkupFactor;
+  const worstDefaultVirginTax = computeUniformSupplyTax(
+    worstDefaultVirginIntensity,
+    benchmark,
+    phaseOut.freeAllocationRetention,
+    request.tonnes,
+    abroadCreditRatio,
+    request.euEtsPriceEur
+  );
+
+  const tier1CurrentScrapTax = computeUniformSupplyTax(
+    activeScrapBlendedDirect,
+    benchmark,
+    phaseOut.freeAllocationRetention,
+    request.tonnes,
+    abroadCreditRatio,
+    request.euEtsPriceEur
+  );
+
+  const optimalScrapFactor = 1 - (TARGET_OPTIMAL_SCRAP_PCT / 100) * scrapReduction;
+  const optimalTier1Scrap65Intensity = primaryActual * optimalScrapFactor;
+  const optimalTier1Scrap65Tax = computeUniformSupplyTax(
+    optimalTier1Scrap65Intensity,
+    benchmark,
+    phaseOut.freeAllocationRetention,
+    request.tonnes,
+    abroadCreditRatio,
+    request.euEtsPriceEur
+  );
+
+  const pcafPenaltyEliminated = Math.max(0, currentTotalTaxEur - tier1CurrentScrapTax);
+  const scrapAdditionalSavings = Math.max(0, tier1CurrentScrapTax - optimalTier1Scrap65Tax);
+  const totalOptimizationSavings = Math.max(0, currentTotalTaxEur - optimalTier1Scrap65Tax);
+
+  const freeAllocPerTonne = benchmark * phaseOut.freeAllocationRetention;
+  let netZeroScrapThresholdPct: number | null = null;
+  if (freeAllocPerTonne >= primaryActual) {
+    netZeroScrapThresholdPct = 0;
+  } else {
+    const requiredScrapPct = ((1 - freeAllocPerTonne / primaryActual) / scrapReduction) * 100;
+    if (requiredScrapPct <= maxScrapPct) {
+      netZeroScrapThresholdPct = round2(Math.max(0, requiredScrapPct));
+    }
+  }
+
+  const waterfall: SupplyQualityWaterfallStep[] = [
+    {
+      stepId: "baseline_default_virgin",
+      label: "Unverified Virgin Default (PCAF-4, 0% Scrap)",
+      taxEur: round2(worstDefaultVirginTax),
+      taxPerTonneEur: round2(worstDefaultVirginTax / request.tonnes),
+      deltaFromPreviousEur: 0,
+      effectiveIntensityPerTonne: round4(worstDefaultVirginIntensity)
+    },
+    {
+      stepId: "current_bom",
+      label: "Current Supplier BOM Mix",
+      taxEur: round2(currentTotalTaxEur),
+      taxPerTonneEur: round2(currentTotalTaxEur / request.tonnes),
+      deltaFromPreviousEur: round2(currentTotalTaxEur - worstDefaultVirginTax),
+      effectiveIntensityPerTonne: round4(currentWeightedIntensity)
+    },
+    {
+      stepId: "tier1_verified",
+      label: "100% PCAF-1 Accredited Meters",
+      taxEur: round2(tier1CurrentScrapTax),
+      taxPerTonneEur: round2(tier1CurrentScrapTax / request.tonnes),
+      deltaFromPreviousEur: round2(tier1CurrentScrapTax - currentTotalTaxEur),
+      effectiveIntensityPerTonne: round4(activeScrapBlendedDirect)
+    },
+    {
+      stepId: "optimal_tier1_scrap65",
+      label: "PCAF-1 Meters + 65% Recycled Scrap",
+      taxEur: round2(optimalTier1Scrap65Tax),
+      taxPerTonneEur: round2(optimalTier1Scrap65Tax / request.tonnes),
+      deltaFromPreviousEur: round2(optimalTier1Scrap65Tax - tier1CurrentScrapTax),
+      effectiveIntensityPerTonne: round4(optimalTier1Scrap65Intensity)
+    }
+  ];
+
+  const roundedWeightedPcaf = round2(weightedPcafScore);
+  const roundedCurrentTax = round2(currentTotalTaxEur);
+  const roundedTier1Tax = round2(tier1CurrentScrapTax);
+  const roundedOptimalTax = round2(optimalTier1Scrap65Tax);
+
+  const canonical = `PCAF_SCRAP|${request.commodityFamily}|${cnCode}|${request.reportingYear}|${round2(request.tonnes).toFixed(2)}|${round2(request.euEtsPriceEur).toFixed(2)}|${round2(request.foreignCarbonPriceEurPerTco2).toFixed(2)}|${round2(request.secondaryScrapPct).toFixed(1)}|${round2(request.pcafTier1Pct).toFixed(1)}:${round2(request.pcafTier2Pct).toFixed(1)}:${round2(request.pcafTier3Pct).toFixed(1)}:${round2(request.pcafTier4Pct).toFixed(1)}:${round2(request.pcafTier5Pct).toFixed(1)}|${roundedWeightedPcaf.toFixed(2)}|${roundedCurrentTax.toFixed(2)}|${roundedTier1Tax.toFixed(2)}|${roundedOptimalTax.toFixed(2)}`;
+
+  const qualityAuditDigest = sha256Hex(canonical);
+
+  return {
+    commodityFamily: request.commodityFamily,
+    cnCode,
+    tonnes: round2(request.tonnes),
+    reportingYear: request.reportingYear,
+    euEtsPriceEur: round2(request.euEtsPriceEur),
+    foreignCarbonPriceEurPerTco2: round2(request.foreignCarbonPriceEurPerTco2),
+    cbamPhaseOutFactor: round4(phaseOut.cbamFactor),
+    freeAllocationRetentionFactor: round4(phaseOut.freeAllocationRetention),
+    defaultMarkupFactor: round4(defaultMarkupFactor),
+    defaultMarkupPenaltyPct: round2((defaultMarkupFactor - 1) * 100),
+    secondaryScrapPct: round2(request.secondaryScrapPct),
+    maxScrapPct,
+    scrapEmissionReductionFactorPct: round2(scrapReduction * 100),
+    primaryVirginDirectPerTonne: round4(primaryActual),
+    activeScrapBlendedDirectPerTonne: round4(activeScrapBlendedDirect),
+    scrapIntensitySavingsPct: round2(scrapIntensitySavingsPct),
+    weightedPcafScore: roundedWeightedPcaf,
+    pcafQualityGrade: resolvePcafGrade(weightedPcafScore),
+    unverifiedDefaultExposurePct: round2(unverifiedDefaultExposurePct),
+    currentWeightedIntensityPerTonne: round4(currentWeightedIntensity),
+    currentTotalCertificatesOwed: round4(currentTotalCertificates),
+    currentTotalCbamTaxEur: roundedCurrentTax,
+    currentCbamTaxPerTonneEur: round2(currentTotalTaxEur / request.tonnes),
+    totalPcafPunitiveSurchargeEur: round2(totalPunitiveSurchargeEur),
+    worstCaseDefaultVirginTaxEur: round2(worstDefaultVirginTax),
+    tier1VerifiedCurrentScrapTaxEur: roundedTier1Tax,
+    pcafAuditPenaltyEliminatedEur: round2(pcafPenaltyEliminated),
+    optimalTier1Scrap65TaxEur: roundedOptimalTax,
+    scrapDecarbAdditionalSavingsEur: round2(scrapAdditionalSavings),
+    totalOptimizationSavingsEur: round2(totalOptimizationSavings),
+    netZeroScrapThresholdPct,
+    tiers,
+    waterfall,
+    qualityAuditDigest
+  };
+}
+
+export function buildVerificationDossierJson(
+  quality: SupplyQualityResult,
+  importerEori: string,
+  installationId: string,
+  verifierAccreditationId: string
+): string {
+  const dossier = {
+    schema: "urn:eu:cbam:pcaf-verification-dossier:2026:v3",
+    regulation: "Regulation (EU) 2023/956 & IR (EU) 2026/1740 + PCAF Global GHG Standard",
+    declarantMetadata: {
+      importerEori,
+      installationId,
+      verifierAccreditationId
+    },
+    supplyQualityParameters: {
+      commodityFamily: quality.commodityFamily,
+      cnCode: quality.cnCode,
+      tonnes: quality.tonnes,
+      reportingYear: quality.reportingYear,
+      euEtsPriceEur: quality.euEtsPriceEur,
+      foreignCarbonPriceEurPerTco2: quality.foreignCarbonPriceEurPerTco2,
+      defaultMarkupFactor: quality.defaultMarkupFactor,
+      secondaryScrapPct: quality.secondaryScrapPct,
+      scrapEmissionReductionFactorPct: quality.scrapEmissionReductionFactorPct
+    },
+    pcafAuditSummary: {
+      weightedPcafScore: quality.weightedPcafScore,
+      pcafQualityGrade: quality.pcafQualityGrade,
+      unverifiedDefaultExposurePct: quality.unverifiedDefaultExposurePct,
+      currentWeightedIntensityPerTonne: quality.currentWeightedIntensityPerTonne,
+      currentTotalCbamTaxEur: quality.currentTotalCbamTaxEur,
+      totalPcafPunitiveSurchargeEur: quality.totalPcafPunitiveSurchargeEur,
+      pcafAuditPenaltyEliminatedEur: quality.pcafAuditPenaltyEliminatedEur,
+      scrapDecarbAdditionalSavingsEur: quality.scrapDecarbAdditionalSavingsEur,
+      totalOptimizationSavingsEur: quality.totalOptimizationSavingsEur,
+      netZeroScrapThresholdPct: quality.netZeroScrapThresholdPct
+    },
+    pcafTierBreakdown: quality.tiers,
+    decarbonizationWaterfall: quality.waterfall,
+    cryptographicAudit: {
+      algorithm: "SHA-256",
+      qualityAuditDigest: quality.qualityAuditDigest
+    }
+  };
+  return JSON.stringify(dossier, null, 2);
+}
+
 export function issueDigitalProductPassport(request: DppIssueRequest): DigitalProductPassport {
   const calc = calculateCbam(request.calculation);
   const issuedAt = request.issuedAtUtc?.trim() || DEFAULT_DPP_ISSUED_AT_UTC;
