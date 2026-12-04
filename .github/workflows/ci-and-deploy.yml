@@ -1,0 +1,88 @@
+name: CI and Deploy CarbonTrace ESG
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  backend-dotnet-tests:
+    name: .NET 10 CBAM Ledger Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore, Build (Warnings-as-Errors), and Run xUnit Suite
+        working-directory: services/cbam-ledger-dotnet
+        run: |
+          dotnet restore CarbonTrace.sln
+          dotnet test CarbonTrace.sln -c Release --no-restore --verbosity normal
+
+  frontend-test-and-build:
+    name: Vitest Parity Suite & Vite Build
+    runs-on: ubuntu-latest
+    needs: [backend-dotnet-tests]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/carbon-trace-console/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web/carbon-trace-console
+        run: npm ci
+
+      - name: Run Vitest Engine Suite
+        working-directory: web/carbon-trace-console
+        run: npm test
+
+      - name: Typecheck & Build Production Bundle
+        working-directory: web/carbon-trace-console
+        run: |
+          npm run build
+          cp dist/index.html dist/404.html
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages Artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/carbon-trace-console/dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: [frontend-test-and-build]
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

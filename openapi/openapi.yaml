@@ -1,0 +1,388 @@
+openapi: 3.1.0
+info:
+  title: CarbonTrace ESG — EU CBAM 2026 Definitive Carbon Ledger & DPP API
+  version: 1.0.0
+  description: >
+    Deterministic .NET 10 calculation engine for EU CBAM 2026 Definitive Period certificate
+    liability (Regulation (EU) 2023/956 & IR (EU) 2026/1740), Scope 1-2-3 maritime slow-steaming
+    supply-chain optimization (IMO CII cubic law), 2026-2034 free-allocation phase-out CapEx ROI,
+    and W3C Verifiable JSON-LD Digital Product Passports sealed with SHA-256 Merkle proofs.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/carbon-trace-esg
+servers:
+  - url: http://localhost:5090
+    description: Local .NET 10 Minimal API service
+paths:
+  /health:
+    get:
+      summary: Service health and active regulatory metadata
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is operational
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, regulation, timestampUtc]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: cbam-ledger-dotnet
+                  regulation:
+                    type: string
+                    example: EU-CBAM-2026-DEFINITIVE-IR-2026-1740
+                  timestampUtc:
+                    type: string
+                    format: date-time
+  /api/v1/cbam/commodities:
+    get:
+      summary: List covered CN-code commodities, 2026 EU ETS quarterly reference prices, and 2026-2034 phase-out curve
+      operationId: getCommodities
+      responses:
+        "200":
+          description: Catalog of covered commodities and statutory schedules
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  commodities:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CommodityProfile"
+                  euEtsReferencePrices:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        quarterId: { type: string }
+                        label: { type: string }
+                        priceEur: { type: number }
+                  phaseOutSchedule:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        year: { type: integer }
+                        cbamFactor: { type: number }
+                        freeAllocationRetention: { type: number }
+                        defaultMarkupFactor: { type: number }
+  /api/v1/cbam/calculate:
+    post:
+      summary: Compute EU CBAM 2026 Definitive Period certificates owed, border tax EUR, and Scope 1-2-3 cradle-to-border emissions
+      operationId: calculateCbam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CbamCalculationRequest"
+      responses:
+        "200":
+          description: Deterministic CBAM certificate and Scope 1-2-3 breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CbamCalculationResult"
+        "400":
+          description: Invalid commodity code or out-of-range parameter
+  /api/v1/cbam/phaseout-forecast:
+    post:
+      summary: Project 2026-2034 CBAM free-allocation phase-out financial liability and Green CapEx ROI
+      operationId: forecastPhaseOut
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhaseOutForecastRequest"
+      responses:
+        "200":
+          description: Nine-year CBAM liability cliff comparison and CapEx payback forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhaseOutForecastResult"
+        "400":
+          description: Invalid forecast inputs
+  /api/v1/supplychain/optimize:
+    post:
+      summary: Evaluate IMO CII maritime slow-steaming and Renewable PPA decarbonization deltas
+      operationId: optimizeSupplyChain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplyChainOptimizationRequest"
+      responses:
+        "200":
+          description: Baseline vs optimized Scope 1-2-3 and CBAM tax delta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplyChainOptimizationResult"
+        "400":
+          description: Invalid optimization inputs
+  /api/v1/dpp/issue:
+    post:
+      summary: Mint a SHA-256 Merkle-sealed W3C Verifiable JSON-LD Digital Product Passport and deterministic QR matrix
+      operationId: issueDigitalProductPassport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DppIssueRequest"
+      responses:
+        "200":
+          description: Signed Digital Product Passport with Merkle proof, 25x25 QR matrix, and EU CBAM XML preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DigitalProductPassport"
+        "400":
+          description: Invalid passport issuance payload
+components:
+  schemas:
+    CommodityProfile:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        cnCode: { type: string }
+        sector: { type: string }
+        productionRoute: { type: string }
+        originCountry: { type: string }
+        directProcessIntensity: { type: number }
+        defaultValueDirect: { type: number }
+        electricityMwhPerTonne: { type: number }
+        gridIntensityGCo2PerKwh: { type: number }
+        upstreamOreIntensity: { type: number }
+        euEtsBenchmark: { type: number }
+        indirectCoveredByCbam: { type: boolean }
+        seaDistanceNm: { type: number }
+        capexGreenUpgradeEurPerTonneYear: { type: number }
+    CbamCalculationRequest:
+      type: object
+      required: [commodityId, tonnes]
+      properties:
+        commodityId:
+          type: string
+          enum: [steel-bf-bof, steel-green-eaf, aluminium-coal, aluminium-hydro, cement-clinker, ammonia-fertilizer]
+        tonnes:
+          type: number
+          minimum: 1
+          default: 10000
+        reportingYear:
+          type: integer
+          minimum: 2026
+          maximum: 2034
+          default: 2026
+        dataReportingMode:
+          type: string
+          enum: [actual, default]
+          default: actual
+        euEtsQuarter:
+          type: string
+          enum: [Q1_2026, Q2_2026, Q3_2026, CUSTOM]
+          default: Q1_2026
+        euEtsPriceEur:
+          type: number
+          minimum: 50
+          maximum: 160
+          default: 75.36
+        renewablePpaPct:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 10
+        gridIntensityGCo2PerKwh:
+          type: number
+          nullable: true
+        foreignCarbonPriceEurPerTco2:
+          type: number
+          minimum: 0
+          default: 0
+        vesselSpeedKnots:
+          type: number
+          minimum: 10
+          maximum: 24
+          default: 20
+        maritimeRoute:
+          type: string
+          enum: [suez, cape]
+          default: suez
+        includeIndirectOverride:
+          type: boolean
+          default: false
+    CbamCalculationResult:
+      type: object
+      properties:
+        commodityId: { type: string }
+        commodityName: { type: string }
+        cnCode: { type: string }
+        sector: { type: string }
+        productionRoute: { type: string }
+        originCountry: { type: string }
+        tonnes: { type: number }
+        reportingYear: { type: integer }
+        dataReportingMode: { type: string }
+        euEtsQuarter: { type: string }
+        euEtsPriceEur: { type: number }
+        defaultMarkupFactor: { type: number }
+        defaultMarkupPenaltyPct: { type: number }
+        cbamPhaseOutFactor: { type: number }
+        freeAllocationRetentionFactor: { type: number }
+        indirectEmissionsApplicable: { type: boolean }
+        directPerTonne: { type: number }
+        scope2ElectricityPerTonne: { type: number }
+        applicableIndirectPerTonne: { type: number }
+        upstreamOrePerTonne: { type: number }
+        seaFreightPerTonne: { type: number }
+        portClearancePerTonne: { type: number }
+        totalCradleToBorderPerTonne: { type: number }
+        directEmissionsTotal: { type: number }
+        scope2ElectricityTotal: { type: number }
+        applicableIndirectTotal: { type: number }
+        markedUpEmissionsTotal: { type: number }
+        freeAllocationAdjustmentTotal: { type: number }
+        carbonPricePaidAbroadCreditTotal: { type: number }
+        certificatesOwed: { type: number }
+        totalCbamTaxEur: { type: number }
+        cbamTaxPerTonneEur: { type: number }
+        defaultValuePenaltyCostEur: { type: number }
+        scope1Total: { type: number }
+        scope2Total: { type: number }
+        scope3Total: { type: number }
+        totalCradleToBorderTotal: { type: number }
+        maritimeRoute: { type: string }
+        effectiveSeaDistanceNm: { type: number }
+        vesselSpeedKnots: { type: number }
+        transitDays: { type: number }
+        voyageFuelFactor: { type: number }
+        bunkerCo2SavingsPctVs20Kn: { type: number }
+        imoCiiRating: { type: string }
+    PhaseOutForecastRequest:
+      type: object
+      required: [commodityId, annualTonnes]
+      properties:
+        commodityId: { type: string }
+        annualTonnes: { type: number, minimum: 1, default: 50000 }
+        baseEuEtsPriceEur: { type: number, minimum: 50, maximum: 160, default: 75.36 }
+        etsAnnualEscalationPct: { type: number, minimum: 0, maximum: 25, default: 5.5 }
+        renewablePpaPct: { type: number, minimum: 0, maximum: 100, default: 10 }
+        greenRenewablePpaPct: { type: number, minimum: 0, maximum: 100, default: 85 }
+        foreignCarbonPriceEurPerTco2: { type: number, minimum: 0, default: 0 }
+        capexEurPerAnnualTonne: { type: number, nullable: true }
+    PhaseOutForecastResult:
+      type: object
+      properties:
+        commodityId: { type: string }
+        commodityName: { type: string }
+        greenComparisonCommodityId: { type: string }
+        greenComparisonName: { type: string }
+        annualTonnes: { type: number }
+        totalBauDefaultTaxEur: { type: number }
+        totalBauVerifiedTaxEur: { type: number }
+        totalGreenRouteTaxEur: { type: number }
+        totalNineYearSavingsVsVerifiedEur: { type: number }
+        totalNineYearSavingsVsDefaultEur: { type: number }
+        estimatedGreenCapexEur: { type: number }
+        paybackYearVsVerified: { type: integer, nullable: true }
+        paybackYearVsDefault: { type: integer, nullable: true }
+        nineYearRoiPctVsVerified: { type: number }
+        nineYearRoiPctVsDefault: { type: number }
+        years:
+          type: array
+          items:
+            type: object
+            properties:
+              year: { type: integer }
+              cbamFactor: { type: number }
+              freeAllocationRetention: { type: number }
+              defaultMarkupFactor: { type: number }
+              projectedEuEtsPriceEur: { type: number }
+              bauDefaultTaxEur: { type: number }
+              bauVerifiedTaxEur: { type: number }
+              greenRouteTaxEur: { type: number }
+              annualSavingsVsVerifiedEur: { type: number }
+              annualSavingsVsDefaultEur: { type: number }
+              cumulativeSavingsVsVerifiedEur: { type: number }
+              cumulativeSavingsVsDefaultEur: { type: number }
+    SupplyChainOptimizationRequest:
+      type: object
+      required: [commodityId, tonnes]
+      properties:
+        commodityId: { type: string }
+        tonnes: { type: number, minimum: 1, default: 10000 }
+        reportingYear: { type: integer, minimum: 2026, maximum: 2034, default: 2026 }
+        euEtsPriceEur: { type: number, minimum: 50, maximum: 160, default: 75.36 }
+        currentSpeedKnots: { type: number, minimum: 10, maximum: 24, default: 20 }
+        targetSpeedKnots: { type: number, minimum: 10, maximum: 24, default: 14 }
+        currentRenewablePpaPct: { type: number, minimum: 0, maximum: 100, default: 10 }
+        targetRenewablePpaPct: { type: number, minimum: 0, maximum: 100, default: 80 }
+        maritimeRoute: { type: string, enum: [suez, cape], default: suez }
+        foreignCarbonPriceEurPerTco2: { type: number, minimum: 0, default: 0 }
+    SupplyChainOptimizationResult:
+      type: object
+      properties:
+        baseline: { $ref: "#/components/schemas/CbamCalculationResult" }
+        optimized: { $ref: "#/components/schemas/CbamCalculationResult" }
+        seaFreightCo2SavedTonnes: { type: number }
+        seaFreightReductionPct: { type: number }
+        transitDaysDelta: { type: number }
+        scope2Co2SavedTonnes: { type: number }
+        totalCradleToBorderSavedTonnes: { type: number }
+        totalCradleToBorderReductionPct: { type: number }
+        cbamTaxSavedEur: { type: number }
+        imoCiiBaselineRating: { type: string }
+        imoCiiOptimizedRating: { type: string }
+    DppIssueRequest:
+      type: object
+      required: [calculation]
+      properties:
+        calculation: { $ref: "#/components/schemas/CbamCalculationRequest" }
+        importerEori: { type: string, default: NL821495023B01 }
+        installationId: { type: string, default: INST-VN-HT-0042 }
+        verifierAccreditationId: { type: string, default: EU-CBAM-VER-2026-DE-091 }
+        issuedAtUtc: { type: string, nullable: true }
+    DigitalProductPassport:
+      type: object
+      properties:
+        id: { type: string }
+        issuer: { type: string }
+        issuanceDate: { type: string }
+        importerEori: { type: string }
+        installationId: { type: string }
+        verifierAccreditationId: { type: string }
+        calculation: { $ref: "#/components/schemas/CbamCalculationResult" }
+        merkleProvenance:
+          type: object
+          properties:
+            algorithm: { type: string }
+            branchLeft: { type: string }
+            branchRight: { type: string }
+            merkleRoot: { type: string }
+            leaves:
+              type: array
+              items:
+                type: object
+                properties:
+                  stage: { type: string }
+                  canonicalPayload: { type: string }
+                  sha256: { type: string }
+        qrMatrix:
+          type: object
+          properties:
+            size: { type: integer }
+            payload: { type: string }
+            rows:
+              type: array
+              items: { type: string }
+        cbamQuarterlyXmlPreview: { type: string }
