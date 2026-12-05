@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import indexHtmlRaw from "../../index.html?raw";
+import viteConfigRaw from "../../vite.config.ts?raw";
 import appSourceRaw from "../App.tsx?raw";
+import stageSourceRaw from "../components/NorthSeaDecarbStage3D.tsx?raw";
+import workbenchDeepRaw from "../components/WorkbenchDeep.tsx?raw";
+import shadersSourceRaw from "../graphics/northSeaShaders.ts?raw";
+import pbrSourceRaw from "../graphics/northSeaPbrAndPmrem.ts?raw";
+import nordicCssRaw from "../styles/nordic.css?raw";
 import globeSourceRaw from "../components/SupplyChainGlobe3D.tsx?raw";
 import sankeySourceRaw from "../components/ScopeSankeySvg.tsx?raw";
 import phaseOutSourceRaw from "../components/PhaseOutChartSvg.tsx?raw";
@@ -1070,28 +1076,35 @@ describe("PCAF Data-Quality Tiering (Score 1-5) & Secondary Recycled Scrap Quota
   });
 });
 
-describe("v3.0 Security Hardening (Strict OWASP CSP, React.lazy & Zero-SAST Guards)", () => {
-  it("enforces Strict OWASP Content-Security-Policy meta tag in index.html without unsafe-eval", () => {
+describe("Wave 11 Security & Field-Hardening Guards (OWASP CSP, Chunk Consolidation & Zero-SAST)", () => {
+  it("enforces Strict OWASP Content-Security-Policy meta tag and zero external CDN in index.html", () => {
     expect(indexHtmlRaw).toContain('http-equiv="Content-Security-Policy"');
     expect(indexHtmlRaw).toContain("default-src 'self'");
     expect(indexHtmlRaw).toContain("script-src 'self'");
     expect(indexHtmlRaw).toContain("object-src 'none'");
     expect(indexHtmlRaw).not.toContain("unsafe-eval");
+    expect(indexHtmlRaw).not.toContain("fonts.googleapis.com");
+    expect(indexHtmlRaw).not.toContain("fonts.gstatic.com");
   });
 
-  it("code-splits all heavy visualization and workbench panels via React.lazy and Suspense", () => {
+  it("normalizes Vite base='./' and consolidates secondary tabs into one deferred WorkbenchDeep chunk", () => {
+    expect(viteConfigRaw).toContain('base: "./"');
+    expect(viteConfigRaw).toContain('split("\\\\").join("/")');
+    expect(viteConfigRaw).toContain('"workbench-deep"');
     expect(appSourceRaw).toContain("Suspense");
-    expect(appSourceRaw).toContain('import("./components/SupplyChainGlobe3D")');
-    expect(appSourceRaw).toContain('import("./components/ScopeSankeySvg")');
-    expect(appSourceRaw).toContain('import("./components/PhaseOutChartSvg")');
-    expect(appSourceRaw).toContain('import("./components/DppStudioPanel")');
-    expect(appSourceRaw).toContain('import("./components/SupplierBenchmarkPanel")');
-    expect(appSourceRaw).toContain('import("./components/SupplyQualityPanel")');
+    expect(appSourceRaw).toContain('import("./components/NorthSeaDecarbStage3D")');
+    expect(appSourceRaw).toContain('import("./components/WorkbenchDeep")');
+    expect(nordicCssRaw).not.toContain("backdrop-filter");
+    expect(nordicCssRaw).not.toContain("overscroll-behavior: contain");
   });
 
-  it("enforces zero innerHTML, dangerouslySetInnerHTML, or eval across UI components", () => {
+  it("enforces zero innerHTML, dangerouslySetInnerHTML, or eval across UI and 3D graphics modules", () => {
     const sources = [
       appSourceRaw,
+      stageSourceRaw,
+      workbenchDeepRaw,
+      shadersSourceRaw,
+      pbrSourceRaw,
       globeSourceRaw,
       sankeySourceRaw,
       phaseOutSourceRaw,

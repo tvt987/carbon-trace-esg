@@ -1,0 +1,300 @@
+{
+  "schema": "urn:tvt:wave11:golden-vectors:carbon-trace-esg:v1",
+  "regulation": "Regulation (EU) 2023/956 & Implementing Regulation (EU) 2026/1740",
+  "euEts2026QuarterlyReferences": [
+    { "quarterId": "Q1_2026", "priceEur": 75.36 },
+    { "quarterId": "Q2_2026", "priceEur": 75.28 },
+    { "quarterId": "Q3_2026", "priceEur": 82.32 }
+  ],
+  "defaultMarkupVectors": [
+    { "year": 2026, "mode": "actual", "expectedFactor": 1.0, "expectedPenaltyPct": 0.0 },
+    { "year": 2026, "mode": "default", "expectedFactor": 1.1, "expectedPenaltyPct": 10.0 },
+    { "year": 2027, "mode": "default", "expectedFactor": 1.2, "expectedPenaltyPct": 20.0 },
+    { "year": 2028, "mode": "default", "expectedFactor": 1.3, "expectedPenaltyPct": 30.0 },
+    { "year": 2030, "mode": "default", "expectedFactor": 1.3, "expectedPenaltyPct": 30.0 },
+    { "year": 2034, "mode": "default", "expectedFactor": 1.3, "expectedPenaltyPct": 30.0 }
+  ],
+  "phaseOutSchedule": [
+    { "year": 2026, "cbamFactor": 0.025, "freeAllocationRetention": 0.975, "defaultMarkupFactor": 1.1 },
+    { "year": 2027, "cbamFactor": 0.05, "freeAllocationRetention": 0.95, "defaultMarkupFactor": 1.2 },
+    { "year": 2028, "cbamFactor": 0.1, "freeAllocationRetention": 0.9, "defaultMarkupFactor": 1.3 },
+    { "year": 2029, "cbamFactor": 0.225, "freeAllocationRetention": 0.775, "defaultMarkupFactor": 1.3 },
+    { "year": 2030, "cbamFactor": 0.485, "freeAllocationRetention": 0.515, "defaultMarkupFactor": 1.3 },
+    { "year": 2031, "cbamFactor": 0.61, "freeAllocationRetention": 0.39, "defaultMarkupFactor": 1.3 },
+    { "year": 2032, "cbamFactor": 0.735, "freeAllocationRetention": 0.265, "defaultMarkupFactor": 1.3 },
+    { "year": 2033, "cbamFactor": 0.86, "freeAllocationRetention": 0.14, "defaultMarkupFactor": 1.3 },
+    { "year": 2034, "cbamFactor": 1.0, "freeAllocationRetention": 0.0, "defaultMarkupFactor": 1.3 }
+  ],
+  "annex2ScopeRules": [
+    { "commodityId": "cement-clinker", "cnCode": "2523", "indirectCoveredByCbam": true },
+    { "commodityId": "ammonia-fertilizer", "cnCode": "2814", "indirectCoveredByCbam": true },
+    { "commodityId": "steel-bf-bof", "cnCode": "7208", "indirectCoveredByCbam": false },
+    { "commodityId": "steel-green-eaf", "cnCode": "7208", "indirectCoveredByCbam": false },
+    { "commodityId": "aluminium-coal", "cnCode": "7601", "indirectCoveredByCbam": false },
+    { "commodityId": "aluminium-hydro", "cnCode": "7601", "indirectCoveredByCbam": false }
+  ],
+  "admiraltyMaritimeVectors": [
+    {
+      "vesselSpeedKnots": 20.0,
+      "maritimeRoute": "suez",
+      "commodityId": "steel-bf-bof",
+      "expectedVoyageFuelFactor": 1.0,
+      "expectedBunkerSavingsPct": 0.0,
+      "expectedImoCiiRating": "D",
+      "expectedEffectiveDistanceNm": 9850.0
+    },
+    {
+      "vesselSpeedKnots": 14.0,
+      "maritimeRoute": "suez",
+      "commodityId": "steel-bf-bof",
+      "expectedVoyageFuelFactor": 0.52,
+      "expectedBunkerSavingsPct": 48.0,
+      "expectedImoCiiRating": "A",
+      "expectedEffectiveDistanceNm": 9850.0
+    },
+    {
+      "vesselSpeedKnots": 18.0,
+      "maritimeRoute": "cape",
+      "commodityId": "steel-bf-bof",
+      "expectedVoyageFuelFactor": 0.8196,
+      "expectedBunkerSavingsPct": 18.04,
+      "expectedImoCiiRating": "C",
+      "expectedEffectiveDistanceNm": 13199.0
+    }
+  ],
+  "statutoryLiabilityVectors": [
+    {
+      "id": "bf_bof_2026_q1_actual",
+      "request": {
+        "commodityId": "steel-bf-bof",
+        "tonnes": 10000,
+        "reportingYear": 2026,
+        "dataReportingMode": "actual",
+        "euEtsQuarter": "Q1_2026",
+        "euEtsPriceEur": 75.36,
+        "renewablePpaPct": 10,
+        "foreignCarbonPriceEurPerTco2": 0,
+        "vesselSpeedKnots": 20,
+        "maritimeRoute": "suez",
+        "includeIndirectOverride": false
+      },
+      "expected": {
+        "cnCode": "7208",
+        "defaultMarkupFactor": 1.0,
+        "cbamPhaseOutFactor": 0.025,
+        "freeAllocationRetentionFactor": 0.975,
+        "indirectEmissionsApplicable": false,
+        "directEmissionsTotal": 19800.0,
+        "applicableIndirectTotal": 0.0,
+        "markedUpEmissionsTotal": 19800.0,
+        "freeAllocationAdjustmentTotal": 12948.0,
+        "carbonPricePaidAbroadCreditTotal": 0.0,
+        "certificatesOwed": 6852.0,
+        "totalCbamTaxEur": 516366.72,
+        "cbamTaxPerTonneEur": 51.64,
+        "defaultValuePenaltyCostEur": 0.0
+      }
+    },
+    {
+      "id": "bf_bof_2026_q1_default_penalty",
+      "request": {
+        "commodityId": "steel-bf-bof",
+        "tonnes": 10000,
+        "reportingYear": 2026,
+        "dataReportingMode": "default",
+        "euEtsQuarter": "Q1_2026",
+        "euEtsPriceEur": 75.36,
+        "renewablePpaPct": 10,
+        "foreignCarbonPriceEurPerTco2": 0,
+        "vesselSpeedKnots": 20,
+        "maritimeRoute": "suez",
+        "includeIndirectOverride": false
+      },
+      "expected": {
+        "cnCode": "7208",
+        "defaultMarkupFactor": 1.1,
+        "cbamPhaseOutFactor": 0.025,
+        "freeAllocationRetentionFactor": 0.975,
+        "indirectEmissionsApplicable": false,
+        "directEmissionsTotal": 22100.0,
+        "applicableIndirectTotal": 0.0,
+        "markedUpEmissionsTotal": 24310.0,
+        "freeAllocationAdjustmentTotal": 12948.0,
+        "carbonPricePaidAbroadCreditTotal": 0.0,
+        "certificatesOwed": 11362.0,
+        "totalCbamTaxEur": 856240.32,
+        "cbamTaxPerTonneEur": 85.62,
+        "defaultValuePenaltyCostEur": 339873.6
+      }
+    },
+    {
+      "id": "green_h2_eaf_2026_q3_zero_tax",
+      "request": {
+        "commodityId": "steel-green-eaf",
+        "tonnes": 10000,
+        "reportingYear": 2026,
+        "dataReportingMode": "actual",
+        "euEtsQuarter": "Q3_2026",
+        "euEtsPriceEur": 82.32,
+        "renewablePpaPct": 85,
+        "foreignCarbonPriceEurPerTco2": 12,
+        "vesselSpeedKnots": 14,
+        "maritimeRoute": "suez",
+        "includeIndirectOverride": false
+      },
+      "expected": {
+        "cnCode": "7208",
+        "defaultMarkupFactor": 1.0,
+        "cbamPhaseOutFactor": 0.025,
+        "freeAllocationRetentionFactor": 0.975,
+        "indirectEmissionsApplicable": false,
+        "directEmissionsTotal": 3400.0,
+        "applicableIndirectTotal": 0.0,
+        "markedUpEmissionsTotal": 3400.0,
+        "freeAllocationAdjustmentTotal": 12948.0,
+        "carbonPricePaidAbroadCreditTotal": 0.0,
+        "certificatesOwed": 0.0,
+        "totalCbamTaxEur": 0.0,
+        "cbamTaxPerTonneEur": 0.0,
+        "defaultValuePenaltyCostEur": 0.0
+      }
+    },
+    {
+      "id": "cement_clinker_annex2_scope2_included",
+      "request": {
+        "commodityId": "cement-clinker",
+        "tonnes": 10000,
+        "reportingYear": 2026,
+        "dataReportingMode": "actual",
+        "euEtsQuarter": "Q1_2026",
+        "euEtsPriceEur": 75.36,
+        "renewablePpaPct": 0,
+        "foreignCarbonPriceEurPerTco2": 0,
+        "vesselSpeedKnots": 18,
+        "maritimeRoute": "suez",
+        "includeIndirectOverride": false
+      },
+      "expected": {
+        "cnCode": "2523",
+        "defaultMarkupFactor": 1.0,
+        "cbamPhaseOutFactor": 0.025,
+        "freeAllocationRetentionFactor": 0.975,
+        "indirectEmissionsApplicable": true,
+        "directEmissionsTotal": 8300.0,
+        "applicableIndirectTotal": 868.0,
+        "markedUpEmissionsTotal": 9168.0,
+        "freeAllocationAdjustmentTotal": 6756.75,
+        "carbonPricePaidAbroadCreditTotal": 0.0,
+        "certificatesOwed": 2411.25,
+        "totalCbamTaxEur": 181711.8,
+        "cbamTaxPerTonneEur": 18.17,
+        "defaultValuePenaltyCostEur": 0.0
+      }
+    },
+    {
+      "id": "ammonia_annex2_scope2_included",
+      "request": {
+        "commodityId": "ammonia-fertilizer",
+        "tonnes": 5000,
+        "reportingYear": 2026,
+        "dataReportingMode": "actual",
+        "euEtsQuarter": "Q1_2026",
+        "euEtsPriceEur": 75.36,
+        "renewablePpaPct": 0,
+        "foreignCarbonPriceEurPerTco2": 0,
+        "vesselSpeedKnots": 18,
+        "maritimeRoute": "suez",
+        "includeIndirectOverride": false
+      },
+      "expected": {
+        "cnCode": "2814",
+        "defaultMarkupFactor": 1.0,
+        "cbamPhaseOutFactor": 0.025,
+        "freeAllocationRetentionFactor": 0.975,
+        "indirectEmissionsApplicable": true,
+        "directEmissionsTotal": 10400.0,
+        "applicableIndirectTotal": 1755.0,
+        "markedUpEmissionsTotal": 12155.0,
+        "freeAllocationAdjustmentTotal": 7653.75,
+        "carbonPricePaidAbroadCreditTotal": 0.0,
+        "certificatesOwed": 4501.25,
+        "totalCbamTaxEur": 339214.2,
+        "cbamTaxPerTonneEur": 67.84,
+        "defaultValuePenaltyCostEur": 0.0
+      }
+    },
+    {
+      "id": "bf_bof_art9_foreign_credit_and_cape",
+      "request": {
+        "commodityId": "steel-bf-bof",
+        "tonnes": 10000,
+        "reportingYear": 2026,
+        "dataReportingMode": "actual",
+        "euEtsQuarter": "CUSTOM",
+        "euEtsPriceEur": 80.0,
+        "renewablePpaPct": 10,
+        "foreignCarbonPriceEurPerTco2": 20.0,
+        "vesselSpeedKnots": 20,
+        "maritimeRoute": "cape",
+        "includeIndirectOverride": false
+      },
+      "expected": {
+        "cnCode": "7208",
+        "defaultMarkupFactor": 1.0,
+        "cbamPhaseOutFactor": 0.025,
+        "freeAllocationRetentionFactor": 0.975,
+        "indirectEmissionsApplicable": false,
+        "directEmissionsTotal": 19800.0,
+        "applicableIndirectTotal": 0.0,
+        "markedUpEmissionsTotal": 19800.0,
+        "freeAllocationAdjustmentTotal": 12948.0,
+        "carbonPricePaidAbroadCreditTotal": 1713.0,
+        "certificatesOwed": 5139.0,
+        "totalCbamTaxEur": 411120.0,
+        "cbamTaxPerTonneEur": 41.11,
+        "defaultValuePenaltyCostEur": 0.0
+      }
+    }
+  ],
+  "dppMerkleVectors": [
+    {
+      "id": "canonical_steel_bf_bof_2026_q1",
+      "importerEori": "NL821495023B01",
+      "installationId": "INST-VN-HT-0042",
+      "verifierAccreditationId": "EU-CBAM-VER-2026-DE-091",
+      "issuedAtUtc": "2026-04-15T09:00:00Z",
+      "calculation": {
+        "commodityId": "steel-bf-bof",
+        "tonnes": 10000,
+        "reportingYear": 2026,
+        "dataReportingMode": "actual",
+        "euEtsQuarter": "Q1_2026",
+        "euEtsPriceEur": 75.36,
+        "renewablePpaPct": 10,
+        "foreignCarbonPriceEurPerTco2": 0,
+        "vesselSpeedKnots": 20,
+        "maritimeRoute": "suez",
+        "includeIndirectOverride": false
+      },
+      "expectedLeafStages": [
+        "01_ORIGIN_MATERIAL",
+        "02_INSTALLATION_MRV",
+        "03_MARITIME_CII",
+        "04_CBAM_SETTLEMENT"
+      ],
+      "expectedLeafPayloads": [
+        "ORIGIN|7208|steel-bf-bof|Vietnam / India Integrated Corridor|10000.00",
+        "MRV|2026|actual|1.9800|0.2570|10.0",
+        "MARITIME|suez|20.0|0.0906|D",
+        "CBAM|Q1_2026|75.36|6852.0000|516366.72"
+      ],
+      "expectedMerkleRoot": "3cfd4575a480af263965324ee5552ab46f3b9fc82b26489a539696b3ac4d256c",
+      "expectedPassportUrn": "urn:eu:cbam:dpp:2026:7208:3CFD4575A480",
+      "expectedQrSize": 25
+    }
+  ],
+  "crossRuntimeAuditDigests": {
+    "canonicalBenchmarkDigest": "c16ecd3c8109861930e27cf5cf342d4b3e00f38be176aedce6c0a4d160aa5ec7",
+    "canonicalPcafQualityDigest": "fe4829f42af16d8bf933c1049accd164af3f4982fccb91b2c6e20ac86afca146"
+  }
+}
