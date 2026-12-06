@@ -2,6 +2,18 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { CbamCalculationResult, CommodityProfile } from "../engines/cbamEngine";
 import {
+  NORTH_SEA_ACTIVITY_PHASES,
+  NorthSeaActivityPhaseId,
+  NorthSeaActivityState,
+  createInitialNorthSeaActivityState,
+  evaluateNorthSeaChoreography,
+  getNorthSeaPhaseSpec,
+  selectNorthSeaPhase,
+  stepNorthSeaActivity,
+  toggleNorthSeaAutoCycle
+} from "../engines/northSeaActivityDirector";
+import { createLivingNorthSeaActors } from "../graphics/livingNorthSeaActors";
+import {
   bakeNorthSeaPmremPair,
   createNorthSeaPbrFoundry,
   normalizeWorldBoxUVs
@@ -279,6 +291,22 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const fpsPillTextRef = useRef<HTMLSpanElement | null>(null);
   const [hoveredZone, setHoveredZone] = useState<StagePickZone | null>(null);
+  const [activityState, setActivityState] = useState<NorthSeaActivityState>(() =>
+    createInitialNorthSeaActivityState(true)
+  );
+  const activityRef = useRef<NorthSeaActivityState>(activityState);
+
+  const handleSelectActivityPhase = (phaseId: NorthSeaActivityPhaseId): void => {
+    const next = selectNorthSeaPhase(activityRef.current, phaseId);
+    activityRef.current = next;
+    setActivityState(next);
+  };
+
+  const handleToggleAutoCycle = (): void => {
+    const next = toggleNorthSeaAutoCycle(activityRef.current);
+    activityRef.current = next;
+    setActivityState(next);
+  };
 
   const liveStateRef = useRef({
     profile,
@@ -1217,6 +1245,12 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     }
 
     // -------------------------------------------------------------------------
+    // 8. WAVE 18 LIVING WORLD ACTORS (Offshore Engineer, CO2 Tanker, Subsea Wellhead, Drone)
+    // -------------------------------------------------------------------------
+    const livingActors = createLivingNorthSeaActors(isSwiftShader);
+    scene.add(livingActors.root);
+
+    // -------------------------------------------------------------------------
     // Dirty-Guarded Lighting Mode Synchronizer (Rule 10: 0 per-frame env rebinds!)
     // -------------------------------------------------------------------------
     const syncLightingMode = (mode: NorthSeaLightingMode): void => {
@@ -1322,6 +1356,23 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       return null;
     };
 
+    const resolveHitActorPhase = (
+      clientX: number,
+      clientY: number
+    ): NorthSeaActivityPhaseId | null => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -(((clientY - rect.top) / rect.height) * 2 - 1);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(livingActors.pickables, false);
+      for (const hit of hits) {
+        const phase = hit.object.userData?.activityPhase as NorthSeaActivityPhaseId | undefined;
+        if (phase) return phase;
+      }
+      return null;
+    };
+
     const onPointerDown = (ev: PointerEvent): void => {
       isDragging = true;
       dragMovedPx = 0;
@@ -1346,16 +1397,25 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         return;
       }
       const zone = resolveHitZone(ev.clientX, ev.clientY);
+      const actorPhase = zone ? null : resolveHitActorPhase(ev.clientX, ev.clientY);
       setHoveredZone((prev) => (prev === zone ? prev : zone));
-      canvas.style.cursor = zone ? "pointer" : "grab";
+      canvas.style.cursor = zone || actorPhase ? "pointer" : "grab";
     };
 
     const onPointerUp = (ev: PointerEvent): void => {
       if (isDragging && dragMovedPx < 6) {
-        const zone = resolveHitZone(ev.clientX, ev.clientY);
-        if (zone) {
-          onPickZoneRef.current(zone);
+        const actorPhase = resolveHitActorPhase(ev.clientX, ev.clientY);
+        if (actorPhase) {
+          const next = selectNorthSeaPhase(activityRef.current, actorPhase);
+          activityRef.current = next;
+          setActivityState(next);
           renderer.shadowMap.needsUpdate = true;
+        } else {
+          const zone = resolveHitZone(ev.clientX, ev.clientY);
+          if (zone) {
+            onPickZoneRef.current(zone);
+            renderer.shadowMap.needsUpdate = true;
+          }
         }
       }
       isDragging = false;
@@ -1394,6 +1454,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     let isDisposed = false;
     let isDocHidden = typeof document !== "undefined" ? document.hidden : false;
     let isInViewport = true;
+    let isBgPaused = false;
     let rafId: number | null = null;
     let paceTimerId: ReturnType<typeof setTimeout> | null = null;
     let lastTickMs = performance.now();
@@ -1435,7 +1496,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     };
 
     const scheduleNext = (): void => {
-      if (isDisposed || isDocHidden || !isInViewport) return;
+      if (isDisposed || isDocHidden || !isInViewport || isBgPaused) return;
       if (rafId !== null || paceTimerId !== null) return;
 
       const snap = perfGuard.getSnapshot();
@@ -1455,7 +1516,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
 
     const renderTick = (nowMs: number): void => {
       rafId = null;
-      if (isDisposed || isDocHidden || !isInViewport) return;
+      if (isDisposed || isDocHidden || !isInViewport || isBgPaused) return;
 
       const st = liveStateRef.current;
       perfGuard.setPaused(st.isPaused);
@@ -1548,8 +1609,21 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       eafGlowMat.uniforms.uGreenBlend.value = 0.85 + (st.renewablePpaPct / 100) * 0.15;
       solarPvMat.emissiveIntensity = 0.18 + (st.renewablePpaPct / 100) * 0.72;
 
-      // Rotate 15 instanced offshore wind turbine blades proportional to PPA %
-      const rotorSpeed = 0.55 + (st.renewablePpaPct / 100) * 2.15;
+      // Advance Wave 18 Living World Activity Director (React state updates ONLY on phase transitions!)
+      const prevPhase = activityRef.current.activePhase;
+      const nextAct = stepNorthSeaActivity(activityRef.current, animDt);
+      activityRef.current = nextAct;
+      if (nextAct.activePhase !== prevPhase) {
+        setActivityState(nextAct);
+      }
+      const choreo = evaluateNorthSeaChoreography(
+        nextAct.activePhase,
+        elapsedSec,
+        nextAct.phaseElapsedSec
+      );
+
+      // Rotate 15 instanced offshore wind turbine blades proportional to PPA % & choreography
+      const rotorSpeed = (0.55 + (st.renewablePpaPct / 100) * 2.15) * choreo.turbineBoostFactor;
       bladeAngle = (bladeAngle + animDt * rotorSpeed) % (Math.PI * 2);
       yawMat.makeRotationY(-0.22);
       for (let wIdx = 0; wIdx < windPositions.length; wIdx++) {
@@ -1566,6 +1640,9 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         }
       }
       wtBladeInst.instanceMatrix.needsUpdate = true;
+
+      // Update sculpted 3D Living World actors (Engineer, CO2 Tanker, Subsea Wellhead, Drone)
+      livingActors.update(choreo, animDt, elapsedSec, st.lightingMode === "noon_daylight");
 
       // Panamax Bulk Carrier gentle heave + Admiralty Kelvin Wake
       const shipZ =
@@ -1624,12 +1701,22 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
 
     const onVisibility = (): void => {
       isDocHidden = document.hidden;
-      if (!isDocHidden) {
+      if (!isDocHidden && !isBgPaused) {
         lastTickMs = performance.now();
         scheduleNext();
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
+
+    const onBgPause = (ev: Event): void => {
+      const customEv = ev as CustomEvent<{ paused?: boolean }>;
+      isBgPaused = Boolean(customEv.detail?.paused);
+      if (!isBgPaused && !isDocHidden && isInViewport) {
+        lastTickMs = performance.now();
+        scheduleNext();
+      }
+    };
+    window.addEventListener("tvt:pause-bg-webgl", onBgPause);
 
     const io =
       typeof IntersectionObserver !== "undefined"
@@ -1638,7 +1725,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
               const e = entries[0];
               if (!e) return;
               isInViewport = e.isIntersecting;
-              if (isInViewport && !isDocHidden) {
+              if (isInViewport && !isDocHidden && !isBgPaused) {
                 lastTickMs = performance.now();
                 scheduleNext();
               }
@@ -1655,6 +1742,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (paceTimerId !== null) clearTimeout(paceTimerId);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("tvt:pause-bg-webgl", onBgPause);
       resizeObs?.disconnect();
       io?.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
@@ -1670,6 +1758,8 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       perfGuard.dispose();
       pmremPair.dispose();
       pbr.dispose();
+      scene.remove(livingActors.root);
+      livingActors.dispose();
       for (const d of extraDisposables) d.dispose();
 
       scene.traverse((obj) => {
@@ -1887,8 +1977,61 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         </div>
       )}
 
-      {/* Bottom Compact Telemetry Legend Strip */}
+      {/* Bottom Interactive North Sea Decarb Operations Director & Legend Strip */}
       <div className="stage-hud-bottom">
+        <div
+          className="stage-ops-director-bar mono"
+          role="region"
+          aria-label={
+            locale === "vi"
+              ? "Điều Phối Vận Hành Biển Bắc"
+              : "North Sea Decarb Operations Director"
+          }
+        >
+          <div className="stage-ops-status">
+            <span
+              className="ops-live-dot"
+              style={{ backgroundColor: getNorthSeaPhaseSpec(activityState.activePhase).accentHex }}
+            />
+            <span className="stage-ops-kicker">
+              {locale === "vi" ? "BIỂN BẮC OPS" : "NORTH SEA OPS"}
+            </span>
+            <span className="stage-ops-telemetry" data-testid="stage-ops-telemetry">
+              {locale === "vi"
+                ? getNorthSeaPhaseSpec(activityState.activePhase).telemetryVi
+                : getNorthSeaPhaseSpec(activityState.activePhase).telemetryEn}
+            </span>
+          </div>
+
+          <div className="stage-ops-controls">
+            {NORTH_SEA_ACTIVITY_PHASES.map((phase) => {
+              const isActive = activityState.activePhase === phase.id;
+              return (
+                <button
+                  key={phase.id}
+                  type="button"
+                  className={`stage-ops-btn ${isActive ? `active phase-${phase.id}` : ""}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectActivityPhase(phase.id)}
+                >
+                  <span className="ops-step-num">{phase.stepNumber}</span>
+                  <span>{locale === "vi" ? phase.labelVi : phase.labelEn}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              className={`stage-ops-btn ops-auto-btn ${activityState.autoCycle ? "active-auto" : ""}`}
+              aria-pressed={activityState.autoCycle}
+              onClick={handleToggleAutoCycle}
+            >
+              <span className="ops-auto-dot" />
+              <span>{locale === "vi" ? "Tự Động" : "Auto-Cycle"}</span>
+            </button>
+          </div>
+        </div>
+
         <div className="stage-legend-bar mono">
           <span className="stage-legend-item">
             <span className="swatch orange" />

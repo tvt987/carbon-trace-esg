@@ -27,6 +27,7 @@ export default defineConfig({
           if (
             n.includes("node_modules/three") ||
             n.includes("src/graphics/") ||
+            n.includes("src/engines/northSeaActivityDirector") ||
             n.includes("src/utils/clientPerfTelemetryGuard") ||
             n.includes("src/components/NorthSeaDecarbStage3D")
           ) {

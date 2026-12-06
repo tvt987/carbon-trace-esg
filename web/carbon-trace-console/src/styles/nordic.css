@@ -409,7 +409,7 @@ select {
 .stage-hover-callout {
   position: absolute;
   left: 12px;
-  bottom: 48px;
+  bottom: 92px;
   max-width: min(460px, calc(100% - 24px));
   background: rgba(11, 18, 30, 0.92);
   border: 1px solid var(--cbam-gold);
@@ -432,7 +432,145 @@ select {
   left: 10px;
   right: 10px;
   bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   pointer-events: none;
+}
+
+.stage-ops-director-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 5px 8px;
+  background: rgba(9, 17, 28, 0.92);
+  border: 1px solid #2b445e;
+  color: #e2e8f0;
+  font-size: 10px;
+  pointer-events: auto;
+  min-width: 0;
+}
+
+.stage-ops-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ops-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.stage-ops-kicker {
+  color: #6ee7b7;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.stage-ops-telemetry {
+  color: #cbd5e1;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.stage-ops-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stage-ops-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #314b66;
+  background: rgba(16, 28, 44, 0.94);
+  color: #cbd5e1;
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stage-ops-btn:hover {
+  border-color: #64748b;
+  background: #1b2f47;
+  color: #f8fafc;
+}
+
+.ops-step-num {
+  color: #64748b;
+  font-size: 9.5px;
+}
+
+.stage-ops-btn.active {
+  color: #031914;
+  border-color: var(--emerald-bright);
+  background: var(--emerald-bright);
+}
+
+.stage-ops-btn.active .ops-step-num {
+  color: #042f2e;
+}
+
+.stage-ops-btn.active.phase-co2_tanker {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #041824;
+}
+
+.stage-ops-btn.active.phase-subsea_inject {
+  background: #10b981;
+  border-color: #10b981;
+  color: #031c15;
+}
+
+.stage-ops-btn.active.phase-drone_audit {
+  background: #22d3ee;
+  border-color: #22d3ee;
+  color: #041c24;
+}
+
+.stage-ops-btn.active.phase-cbam_verified {
+  background: #eab308;
+  border-color: #eab308;
+  color: #141004;
+}
+
+.ops-auto-btn {
+  border-color: #37536e;
+  background: #102032;
+}
+
+.ops-auto-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+}
+
+.ops-auto-btn.active-auto {
+  border-color: #10b981;
+  background: #063026;
+  color: #6ee7b7;
+}
+
+.ops-auto-btn.active-auto .ops-auto-dot {
+  background: #34d399;
 }
 
 .stage-legend-bar {
@@ -1338,6 +1476,15 @@ input[type="range"] {
     background: #0d1520;
     border-top: 1px solid #24374d;
     pointer-events: auto;
+  }
+
+  .stage-ops-telemetry {
+    white-space: normal;
+  }
+
+  .stage-ops-btn {
+    padding: 4px 6px;
+    font-size: 9.5px;
   }
 
   .grid-4-kpi,
