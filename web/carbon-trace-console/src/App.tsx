@@ -28,9 +28,10 @@ import {
 } from "./utils/deterministicReplayCodec";
 import { matchStudioShortcut } from "./utils/studioMotion";
 
-// Strictly 1 eager-mounted 3D stage chunk + 1 deferred below-fold workbench-deep chunk (<= 4 T=0 JS chunks!)
+// Strictly 1 eager-mounted 3D stage chunk + deferred below-fold workbench-deep & project-docs chunks
 const NorthSeaDecarbStage3D = lazy(() => import("./components/NorthSeaDecarbStage3D"));
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const DEEP_MODULES: readonly DeepModuleTab[] = [
   "dpp_studio",
@@ -497,6 +498,10 @@ export const App: React.FC = () => {
           </div>
 
           <div className="masthead-actions">
+            <Suspense fallback={null}>
+              <ProjectDocsDrawer locale={locale} />
+            </Suspense>
+
             <button
               type="button"
               className={`replay-btn ${replayBanner === "VERIFIED" || replayBanner === "SEALED" ? "verified" : ""}`}

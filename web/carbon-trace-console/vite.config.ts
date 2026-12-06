@@ -44,6 +44,13 @@ export default defineConfig({
           ) {
             return "workbench-deep";
           }
+          if (
+            n.includes("src/components/ProjectDocsDrawer") ||
+            n.includes("src/styles/projectDocs.css") ||
+            n.includes("/docs/0")
+          ) {
+            return "project-docs";
+          }
           return undefined;
         }
       }
