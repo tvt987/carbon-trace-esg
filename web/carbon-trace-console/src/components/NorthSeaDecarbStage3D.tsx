@@ -1780,7 +1780,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         aria-label="3D North Sea Coastal Decarbonization Twin and Rotterdam Maasvlakte CBAM Customs Gate"
       />
 
-      {/* Top HUD Overlay — Semi-Opaque Architectural Fill (Rule 11: ZERO backdrop-blur!) */}
+      {/* Top HUD Overlay — Semi-Opaque Architectural Fill (Rule 11: ZERO!) */}
       <div className="stage-hud-top">
         <div className="stage-status-pill mono" data-testid="stage-hud-status">
           <span className="status-led" />
