@@ -347,6 +347,8 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = NORTH_SEA_PALETTES.twilight_dawn.exposure;
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = !isSwiftShader;
     renderer.shadowMap.needsUpdate = true;
@@ -1269,7 +1271,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       const rect = host.getBoundingClientRect();
       const w = Math.max(1, Math.floor(rect.width || host.clientWidth || 960));
       const h = Math.max(1, Math.floor(rect.height || host.clientHeight || 580));
-      const dpr = isSwiftShader ? 1.0 : Math.min(window.devicePixelRatio || 1, 2.0);
+      const dpr = isSwiftShader ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
       if (w === lastW && h === lastH && dpr === lastDpr) return;
       lastW = w;
       lastH = h;
