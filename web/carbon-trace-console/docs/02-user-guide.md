@@ -38,7 +38,7 @@ Di chuột qua các khu vực trên sân khấu 3D sẽ hiển thị thẻ thôn
 - **Tổ hợp H2-DRI-EAF & Điện gió (bán đảo phải):** Kích hoạt ngay cấu hình **Thép Xanh H2-DRI-EAF** (`85%` điện gió PPA, `65%` phế liệu tái chế) — cột khói giảm tối thiểu và tốc độ quay của 15 cánh tuabin gió tăng tốc mạnh.
 - **Tàu Panamax (luồng giữa):** Chuyển đổi tốc độ chạy chậm tiết kiệm nhiên liệu giữa **`14 kn` (IMO CII Hạng A)** và **`20 kn` (Hạng D)** — vệt sóng Kelvin phía sau đuôi tàu chuyển từ màu hổ phách sang xanh ngọc lục bảo.
 - **Cổng Hải quan Rotterdam & Tinh thể Merkle:** Phóng camera tới `customs_arch` và tự động mở ngay mô-đun **W3C Digital Product Passport Studio**.
-- **Nhấp trực tiếp vào 4 Tác nhân Living World:** Nhấp vào tàu **MV Northern Lights**, giàn bơm dưới đáy biển, drone LiDAR hoặc kỹ sư ESG trên ban công sẽ lập tức chuyển Đạo diễn Hoạt động sang đúng pha tương ứng.
+- **Nhấp trực tiếp vào 4 Tác nhân Living World:** Nhấp vào tàu **MV Northern Lights**, giàn bơm dưới đáy biển, drone phổ IR hoặc cánh tay robot điện bờ & cột Telemetry CBAM sẽ lập tức chuyển Đạo diễn Hoạt động sang đúng pha tương ứng.
 
 ---
 
@@ -46,18 +46,18 @@ Di chuột qua các khu vực trên sân khấu 3D sẽ hiển thị thẻ thôn
 
 Thanh điều khiển **Biển Bắc Ops (`stage-ops-director-bar`)** ở cạnh dưới khung 3D cho phép theo dõi chu trình tự động (**`Auto-Cycle`**, mỗi pha kéo dài **`8.0` giây**) hoặc bấm chọn cố định bất kỳ pha nào trong 4 pha:
 
-1. **Pha `01` — `CO2 Tanker` (`Tàu Vận Chuyển CO2`):**
-   - *Telemetry:* `MV NORTHERN LIGHTS // APPROACH 11.4 KT`.
-   - *Diễn biến 3D:* Tàu chở CO2 hóa lỏng **"MV Northern Lights"** mang 4 bồn áp suất cao lướt mượt từ góc trái cận cảnh vào vị trí cập mạn bên giàn bơm ngoài khơi với vệt bọt sóng lớn; kỹ sư ESG trên ban công xoay đầu theo dõi hành trình cập cảng.
-2. **Pha `02` — `Subsea Inject` (`Bơm Lưu Trữ Dưới Đáy Biển`):**
-   - *Telemetry:* `WELLHEAD 148 BAR // 1.82 MtCO2/YR SEQUESTERING`.
-   - *Diễn biến 3D:* Cánh tay nạp đông lạnh (**Cryogenic Loading Arm**) hạ khớp nối trực tiếp vào tàu `"MV Northern Lights"`, 3 hạt CO2 lỏng phát sáng chạy dọc ống vào giàn, áp suất đầu giếng đạt **`148 BAR`**, **7 vòng xung xanh ngọc-cyan** dồn xuống giếng đáy biển ở tốc độ `2.65x` và **3 vòng sóng địa chất** lan rộng trên mặt nước.
-3. **Pha `03` — `Drone Audit` (`Drone Quét Phát Thải`):**
-   - *Telemetry:* `OPTICAL CH4 LIDAR // 0.00 PPM FUGITIVE LEAK`.
-   - *Diễn biến 3D:* **Drone 4 cánh quạt** hạ độ cao bay lượn vòng qua giàn bơm và thân tàu, bật đèn chớp cyan và quét chùm quạt tia **Optical CH4 LiDAR** xuống bề mặt thiết bị để kiểm tra rò rỉ mê-tan (`0.00 PPM`), trong khi kỹ sư ESG theo sát dữ liệu trên máy tính bảng cầm tay.
+1. **Pha `01` — `CO2 Tanker` (`Tàu CO2 & Bến Điện`):**
+   - *Telemetry:* `MV NORTHERN LIGHTS // BERTHING 11.4 KT · SHORE-ARM STANDBY`.
+   - *Diễn biến 3D:* Tàu chở CO2 hóa lỏng **"MV Northern Lights"** mang 4 bồn áp suất cao lướt mượt từ góc trái cận cảnh vào vị trí cập mạn bên giàn bơm ngoài khơi với vệt bọt sóng lớn; cánh tay robot điện bờ Cold-Ironing quay tháp theo dõi mạn tàu Panamax.
+2. **Pha `02` — `Subsea Inject` (`Bơm CO2 & Điện Bờ`):**
+   - *Telemetry:* `COLD-IRONING 4.8 MW // WELLHEAD 148 BAR · 1.82 MtCO2/YR`.
+   - *Diễn biến 3D:* Cánh tay nạp đông lạnh (**Cryogenic Loading Arm**) hạ khớp nối trực tiếp vào tàu `"MV Northern Lights"` với áp suất đầu giếng **`148 BAR`** và **7 vòng xung xanh ngọc-cyan** đi xuống tầng ngậm nước, đồng thời **Cánh Tay Robot Điện Bờ Cold-Ironing** vươn sang nối nguồn `11 kV / 4.8 MW` và green-methanol vào mạn tàu Panamax cùng **6 vòng xung năng lượng xanh ngọc**.
+3. **Pha `03` — `Drone Audit` (`Drone Quét Phổ IR`):**
+   - *Telemetry:* `IR PLUME SNIFFER DRONE // 0.00 PPM FUNNEL & H2-CCS AUDIT`.
+   - *Diễn biến 3D:* **Drone Quét Khí Thải 4 Cánh Quạt** hạ độ cao bay lượn qua ống khói tàu Panamax, giàn bơm và tổ hợp H2-CCS, quét song song chùm quạt **Cyan Optical LiDAR + Amber IR Plume Spectrometer** xác nhận **`0.00 PPM`** rò rỉ phát thải.
 4. **Pha `04` — `CBAM Verified` (`Chứng Nhận CBAM EU`):**
-   - *Telemetry:* `EU CBAM REG (EU) 2023/956 // CARBON CREDIT SEALED`.
-   - *Diễn biến 3D:* Vòng hào quang kép xanh ngọc-vàng kim (**CBAM Verified Halo**) bừng sáng xoay tròn phía trên đỉnh giàn bơm và trên đỉnh trạm Telemetry; **Kỹ sư Thẩm định ESG Ngoài khơi** giơ cao tay phải xác nhận niêm phong tín chỉ hợp lệ theo Quy định (EU) 2023/956, toàn bộ tuabin gió đạt mức tăng tốc `1.45x`.
+   - *Telemetry:* `ROTTERDAM CBAM PIER // COLD-IRONING & CH3OH BUNKERING SEALED`.
+   - *Diễn biến 3D:* Cánh tay robot điện bờ khóa cố định truyền năng lượng xanh ở công suất cực đại, vòng hào quang kép xanh ngọc-vàng kim (**CBAM Verified Halo**) bừng sáng xoay tròn phía trên đỉnh giàn bơm và trên đỉnh **Cột Telemetry CBAM Rotterdam**, toàn bộ tuabin gió đạt mức tăng tốc `1.45x`.
 
 ---
 

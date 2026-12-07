@@ -1,7 +1,7 @@
 import type { NorthSeaActivityPhaseId } from "./northSeaActivityDirector";
 
 export type NorthSeaTourStopId =
-  | "esg_auditor_deck"
+  | "shore_power_pier"
   | "freighter_shore_dock"
   | "wind_carbon_capture"
   | "north_sea_overview";
@@ -47,30 +47,30 @@ export const NORTH_SEA_DEFAULT_OVERVIEW_POSE: Readonly<NorthSeaCameraPose> = {
 
 export const NORTH_SEA_TOUR_STOPS: readonly NorthSeaTourStopSpec[] = [
   {
-    id: "esg_auditor_deck",
+    id: "shore_power_pier",
     stepNumber: "01",
-    labelEn: "ESG Lead Auditor & Telemetry Deck",
-    labelVi: "Kỹ Sư Kiểm Toán ESG & Bảng Đo Đếm",
-    shortLabelEn: "ESG Auditor Deck",
-    shortLabelVi: "Trạm Kiểm Toán ESG",
+    labelEn: "Shore-Power Bunkering Arm & CBAM Telemetry Pier",
+    labelVi: "Tay Điện Bờ Tự Động & Trạm Telemetry CBAM",
+    shortLabelEn: "Shore-Power Pier",
+    shortLabelVi: "Cầu Cảng Điện Bờ",
     linkedPhase: "cbam_verified",
-    glideSec: 1.25,
-    dwellSec: 5.4,
+    glideSec: 1.1,
+    dwellSec: 5.5,
     pose: {
-      theta: -0.28,
-      phi: 1.3,
-      radius: 9.8,
-      targetX: 6.85,
-      targetY: 6.55,
-      targetZ: 8.15
+      theta: -0.17,
+      phi: 1.18,
+      radius: 13.8,
+      targetX: 3.95,
+      targetY: 3.85,
+      targetZ: 6.45
     }
   },
   {
     id: "freighter_shore_dock",
     stepNumber: "02",
-    labelEn: "Green-Methanol Freighter & Shore-Power Dock",
-    labelVi: "Tàu Hàng Xanh & Giếng Bơm Bờ Biển",
-    shortLabelEn: "Freighter & Dock",
+    labelEn: "LCO2 Tanker & Subsea Injection Manifold",
+    labelVi: "Tàu LCO2 & Giàn Bơm Dưới Đáy Biển",
+    shortLabelEn: "LCO2 & Manifold",
     shortLabelVi: "Tàu & Giếng Bơm",
     linkedPhase: "subsea_inject",
     glideSec: 1.75,
@@ -87,20 +87,20 @@ export const NORTH_SEA_TOUR_STOPS: readonly NorthSeaTourStopSpec[] = [
   {
     id: "wind_carbon_capture",
     stepNumber: "03",
-    labelEn: "Offshore Wind & Carbon Capture Array",
-    labelVi: "Điện Gió Biển Bắc & Tổ Hợp H2-CCS",
-    shortLabelEn: "Wind & H2 Array",
-    shortLabelVi: "Điện Gió & H2",
+    labelEn: "Sniffer Drone, Offshore Wind & H2-CCS Array",
+    labelVi: "Drone Phổ IR, Điện Gió & Tổ Hợp H2-CCS",
+    shortLabelEn: "Sniffer & H2 Array",
+    shortLabelVi: "Drone & Điện Gió",
     linkedPhase: "drone_audit",
     glideSec: 1.75,
     dwellSec: 5.4,
     pose: {
-      theta: 0.34,
+      theta: 0.3,
       phi: 1.16,
-      radius: 21.8,
-      targetX: 8.8,
+      radius: 21.2,
+      targetX: 7.4,
       targetY: 5.4,
-      targetZ: -7.8
+      targetZ: -6.4
     }
   },
   {

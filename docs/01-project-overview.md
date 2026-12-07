@@ -53,10 +53,10 @@ CarbonTrace ESG v3.0 được thiết kế như một **Nền tảng Kỹ thuậ
 
 Sân khấu 3D `NorthSeaDecarbStage3D` kết hợp 4 tổ hợp kiến trúc ven biển cùng **4 Tác nhân Sống (Living World Actors)** được dựng hoàn toàn bằng hình học 3D PBR (`livingNorthSeaActors.ts`) và điều phối tự động theo 4 pha bởi `northSeaActivityDirector.ts`:
 
-1. **Kỹ sư Thẩm định ESG Ngoài khơi & Trạm Telemetry CBAM (`Offshore ESG Verification Engineer`):** Đứng trên sàn công tác thép ngoài khơi với mũ bảo hộ trắng ngọc, áo phản quang cam-xanh lục, cầm máy tính bảng `ESG MRV AUDIT` phát sáng, cử động nhịp thở tự nhiên, xoay đầu theo dõi hoạt động và giơ tay xác nhận khi chứng chỉ CBAM được niêm phong.
+1. **Cánh Tay Robot Điện Bờ Cold-Ironing, Giàn Bơm Green-Methanol & Cột Telemetry CBAM Rotterdam (`Automated Shore-Power Cold-Ironing Arm & CBAM Pier`):** Lắp đặt trên cầu cảng thép-bê tông liền kề tàu Panamax, kết hợp giàn bình đệm **Green-Methanol (`CH3OH`)**, tủ biến tần `11 kV / 4.8 MW`, cánh tay robot đa khớp tự động vươn nối nguồn điện bờ với các vòng xung năng lượng xanh ngọc lục bảo và cột hiển thị `ROTTERDAM NL-RTM // SHORE-POWER & CBAM` phát sáng.
 2. **Tàu Chở CO2 Lỏng `"MV Northern Lights"` (`LCO2 Sequestration Tanker`):** Thiết kế theo chuẩn tàu thu gom CO2 Bắc Âu với 4 bồn trụ cao áp titanium, buồng lái toàn cảnh kính cyan, biển tên `MV NORTHERN LIGHTS // LCO2`, chuyển động bập bềnh theo sóng (heave/roll/pitch) và vệt bọt sóng động.
 3. **Giàn Phân phối & Giếng Bơm Lưu trữ CO2 Dưới Đáy Biển (`Subsea CO2 Injection Manifold`):** Gồm 2 bình tích áp, cánh tay nạp đông lạnh (cryogenic loading arm) khớp nối trực tiếp vào tàu với 3 hạt dòng chảy phát sáng, trục giếng bọc kính cường lực cùng **7 vòng xung áp suất cao (`148 BAR // 1.82 MtCO2/YR`)** đi xuống tầng ngậm nước dưới đáy biển và **3 vòng sóng địa chất** lan tỏa.
-4. **Drone Kiểm toán 4 Cánh Quạt tích hợp LiDAR Quang học CH4 (`Offshore Inspection Quad-Drone`):** Bay tuần tra quanh giàn bơm và hành lang cảng, quay 4 cánh quạt bọc bảo vệ ngược chiều và quét chùm tia **Optical CH4 LiDAR** màu xanh cyan xác nhận **`0.00 PPM`** rò rỉ khí mê-tan.
+4. **Drone Quét Khí Thải Hàng Hải 4 Cánh Quạt tích hợp Quang Phổ Hồng Ngoại IR (`Autonomous Maritime Emissions-Sniffer Drone`):** Bay tuần tra quanh ống khói tàu hàng, cầu cảng điện bờ và tổ hợp H2-CCS, gắn đầu hút Pitot đo khí và gimbal quét song song chùm **Cyan Optical LiDAR + Amber IR Plume Spectrometer** xác nhận **`0.00 PPM`** rò rỉ phát thải.
 
 ---
 

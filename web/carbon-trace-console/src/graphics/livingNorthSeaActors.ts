@@ -11,125 +11,111 @@ export interface LivingNorthSeaActorsHandle {
     frame: NorthSeaChoreographyFrame,
     dtSec: number,
     elapsedSec: number,
-    isDaylight: boolean
+    isDaylight: boolean,
+    vesselZ?: number
   ): void;
   dispose(): void;
 }
 
-function createTelemetryStandTexture(): THREE.CanvasTexture {
+function createRotterdamTotemTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = 320;
+  canvas.height = 384;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#07131e";
-    ctx.fillRect(0, 0, 512, 320);
+    ctx.fillStyle = "#06111c";
+    ctx.fillRect(0, 0, 512, 384);
 
+    // Subtle telemetry grid
     ctx.strokeStyle = "rgba(16, 185, 129, 0.16)";
     ctx.lineWidth = 1;
     for (let x = 24; x < 512; x += 32) {
       ctx.beginPath();
-      ctx.moveTo(x, 48);
-      ctx.lineTo(x, 286);
+      ctx.moveTo(x, 56);
+      ctx.lineTo(x, 336);
       ctx.stroke();
     }
-    for (let y = 56; y < 290; y += 32) {
+    for (let y = 64; y < 340; y += 32) {
       ctx.beginPath();
       ctx.moveTo(16, y);
       ctx.lineTo(496, y);
       ctx.stroke();
     }
 
+    // Outer emerald frame
     ctx.strokeStyle = "#10b981";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(6, 6, 500, 308);
+    ctx.lineWidth = 5;
+    ctx.strokeRect(6, 6, 500, 372);
 
-    ctx.fillStyle = "#0d2436";
-    ctx.fillRect(10, 10, 492, 42);
+    // Header band
+    ctx.fillStyle = "#0c2234";
+    ctx.fillRect(10, 10, 492, 48);
     ctx.fillStyle = "#34d399";
     ctx.font = "700 20px monospace";
-    ctx.fillText("NORTH SEA CBAM CARBON-FLOW TELEMETRY", 24, 38);
+    ctx.fillText("ROTTERDAM NL-RTM // SHORE-POWER & CBAM", 22, 41);
 
-    const bars = [0.42, 0.56, 0.68, 0.78, 0.85, 0.94, 0.98];
+    // Decarbonization intensity bar graph (left column)
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 13px monospace";
+    ctx.fillText("BERTH ZERO-EMISSION TRANSFER", 24, 82);
+    const bars = [0.38, 0.52, 0.64, 0.78, 0.88, 0.96, 1.0];
     for (let i = 0; i < bars.length; i++) {
-      const bx = 28 + i * 38;
-      const bh = Math.round(bars[i] * 124);
-      const by = 220 - bh;
-      ctx.fillStyle = i >= 5 ? "#34d399" : "#38bdf8";
+      const bx = 24 + i * 36;
+      const bh = Math.round(bars[i] * 168);
+      const by = 276 - bh;
+      ctx.fillStyle = i >= 4 ? "#34d399" : "#38bdf8";
       ctx.fillRect(bx, by, 24, bh);
     }
-
-    ctx.fillStyle = "#0e2233";
-    ctx.fillRect(306, 70, 182, 56);
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(306, 70, 182, 56);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "600 13px monospace";
-    ctx.fillText("SUBSEA INJECTION", 318, 92);
-    ctx.fillStyle = "#34d399";
-    ctx.font = "700 22px monospace";
-    ctx.fillText("148 BAR // 1.82 Mt", 318, 117);
-
-    ctx.fillStyle = "#0e2233";
-    ctx.fillRect(306, 138, 182, 56);
-    ctx.strokeStyle = "#10b981";
-    ctx.strokeRect(306, 138, 182, 56);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "600 13px monospace";
-    ctx.fillText("CH4 LIDAR AUDIT", 318, 160);
-    ctx.fillStyle = "#22d3ee";
-    ctx.font = "700 22px monospace";
-    ctx.fillText("0.00 PPM CLEAR", 318, 185);
-
-    ctx.fillStyle = "#1d1a08";
-    ctx.fillRect(306, 206, 182, 56);
-    ctx.strokeStyle = "#eab308";
-    ctx.strokeRect(306, 206, 182, 56);
-    ctx.fillStyle = "#fde047";
-    ctx.font = "700 17px monospace";
-    ctx.fillText("EU CBAM VERIFIED", 318, 232);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "600 13px monospace";
-    ctx.fillText("REG (EU) 2023/956", 318, 252);
-
-    ctx.fillStyle = "#062c24";
-    ctx.fillRect(18, 274, 476, 28);
     ctx.fillStyle = "#6ee7b7";
     ctx.font = "700 14px monospace";
-    ctx.fillText("MV NORTHERN LIGHTS -> AQUIFER STORAGE // SEALED", 28, 293);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
+    ctx.fillText("11 kV OPS + GREEN CH3OH", 24, 304);
 
-function createTabletTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 192;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "#071a26";
-    ctx.fillRect(0, 0, 256, 192);
-    ctx.strokeStyle = "#34d399";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(4, 4, 248, 184);
-    ctx.fillStyle = "#6ee7b7";
-    ctx.font = "700 18px monospace";
-    ctx.fillText("ESG MRV AUDIT", 18, 34);
+    // KPI Card 1: Cold-Ironing Shore Power
+    ctx.fillStyle = "#0b2232";
+    ctx.fillRect(292, 72, 198, 66);
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(292, 72, 198, 66);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 13px monospace";
+    ctx.fillText("COLD-IRONING 11kV", 304, 94);
+    ctx.fillStyle = "#34d399";
+    ctx.font = "700 23px monospace";
+    ctx.fillText("4.8 MW // 0 CO2", 304, 124);
+
+    // KPI Card 2: Green Methanol / Subsea Pressure
+    ctx.fillStyle = "#0b2232";
+    ctx.fillRect(292, 152, 198, 66);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.strokeRect(292, 152, 198, 66);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 13px monospace";
+    ctx.fillText("CH3OH & LCO2 MANIFOLD", 304, 174);
     ctx.fillStyle = "#38bdf8";
-    ctx.fillRect(18, 52, 218, 8);
-    ctx.fillStyle = "#10b981";
-    ctx.fillRect(18, 74, 180, 14);
-    ctx.fillStyle = "#22d3ee";
-    ctx.fillRect(18, 100, 202, 14);
-    ctx.fillStyle = "#eab308";
-    ctx.fillRect(18, 126, 164, 14);
-    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 22px monospace";
+    ctx.fillText("148 BAR // LOCK", 304, 204);
+
+    // KPI Card 3: IR Plume Sniffer Drone
+    ctx.fillStyle = "#1d1a08";
+    ctx.fillRect(292, 232, 198, 66);
+    ctx.strokeStyle = "#eab308";
+    ctx.strokeRect(292, 232, 198, 66);
+    ctx.fillStyle = "#fde047";
+    ctx.font = "600 13px monospace";
+    ctx.fillText("IR PLUME SNIFFER", 304, 254);
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "700 22px monospace";
+    ctx.fillText("0.00 PPM CLEAR", 304, 284);
+
+    // Bottom EU CBAM Verified Footer Bar
+    ctx.fillStyle = "#063026";
+    ctx.fillRect(18, 326, 476, 38);
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(18, 326, 476, 38);
+    ctx.fillStyle = "#6ee7b7";
     ctx.font = "700 15px monospace";
-    ctx.fillText("CO2 LOCKED: 100%", 18, 168);
+    ctx.fillText("EU CBAM REG (EU) 2023/956 // W3C DPP SEALED", 34, 350);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -159,8 +145,15 @@ function createTankerNameplateTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Builds the Wave 18 Living World actors for the North Sea Decarbonization & CBAM 3D stage.
- * Zero PointLights, zero per-frame allocations, SwiftShader-friendly draw count, complete disposal.
+ * Builds the Wave 21B context-authentic non-human Living World actors for the North Sea
+ * Decarbonization & CBAM 3D stage:
+ *  1. Automated Shore-Power Cold-Ironing Robotic Arm, Green-Methanol Bunkering Manifold
+ *     & Illuminated Rotterdam CBAM Telemetry Totem (grounded on quay pier beside Panamax vessel)
+ *  2. Offshore CO2 Injection Manifold & Subsea Wellhead Riser Platform
+ *  3. Liquid-CO2 Sequestration Tanker ("MV Northern Lights")
+ *  4. Autonomous Maritime Emissions-Sniffer Quadcopter Drone with Cyan/Amber IR Plume Spectrometer
+ *
+ * Zero PointLights, zero human figures, zero per-frame heap allocations, complete GPU disposal.
  */
 export function createLivingNorthSeaActors(
   isSwiftShader = false
@@ -197,7 +190,7 @@ export function createLivingNorthSeaActors(
   };
 
   // ---------------------------------------------------------------------------
-  // Shared Sculpted PBR & Emissive Materials (ZERO PointLights!)
+  // Shared Sculpted Industrial PBR & Emissive Materials (ZERO PointLights!)
   // ---------------------------------------------------------------------------
   const deckSteelMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -206,11 +199,18 @@ export function createLivingNorthSeaActors(
       metalness: 0.72
     })
   );
+  const darkIndustrialSteelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#334155",
+      roughness: 0.42,
+      metalness: 0.8
+    })
+  );
   const brushedTitaniumMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: "#dbe6f0",
       roughness: 0.28,
-      metalness: 0.82
+      metalness: 0.84
     })
   );
   const pearlWhiteMat = trackMat(
@@ -227,13 +227,20 @@ export function createLivingNorthSeaActors(
       metalness: 0.38
     })
   );
+  const fenderRubberMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#111827",
+      roughness: 0.86,
+      metalness: 0.12
+    })
+  );
   const seaEmeraldMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: "#10b981",
       emissive: new THREE.Color("#059669"),
-      emissiveIntensity: 0.42,
-      roughness: 0.3,
-      metalness: 0.42
+      emissiveIntensity: 0.48,
+      roughness: 0.28,
+      metalness: 0.46
     })
   );
   const oceanTealHullMat = trackMat(
@@ -254,7 +261,7 @@ export function createLivingNorthSeaActors(
     new THREE.MeshStandardMaterial({
       color: "#34d399",
       emissive: new THREE.Color("#10b981"),
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.55,
       roughness: 0.18,
       metalness: 0.25
     })
@@ -266,6 +273,15 @@ export function createLivingNorthSeaActors(
       emissiveIntensity: 1.4,
       roughness: 0.18,
       metalness: 0.2
+    })
+  );
+  const amberIrGlowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#fbbf24",
+      emissive: new THREE.Color("#f59e0b"),
+      emissiveIntensity: 1.55,
+      roughness: 0.2,
+      metalness: 0.3
     })
   );
   const goldHaloMat = trackMat(
@@ -305,6 +321,51 @@ export function createLivingNorthSeaActors(
       color: "#e6f6fc",
       transparent: true,
       opacity: 0.56,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+
+  // Dynamic shore-power arm & umbilical materials
+  const shoreConduitMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#34d399",
+      emissive: new THREE.Color("#10b981"),
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+      metalness: 0.38
+    })
+  );
+  const methanolConduitMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#38bdf8",
+      emissive: new THREE.Color("#0284c7"),
+      emissiveIntensity: 0.85,
+      roughness: 0.24,
+      metalness: 0.42
+    })
+  );
+  const shoreTransferRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: "#34d399",
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false
+    })
+  );
+  const shoreUmbilicalBeamMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: "#10b981",
+      transparent: true,
+      opacity: 0.64,
+      depthWrite: false
+    })
+  );
+  const vesselDockHaloMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: "#34d399",
+      transparent: true,
+      opacity: 0.78,
       depthWrite: false,
       side: THREE.DoubleSide
     })
@@ -366,7 +427,16 @@ export function createLivingNorthSeaActors(
     new THREE.MeshBasicMaterial({
       color: "#22d3ee",
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.3,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  const irPlumeBeamMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: "#f59e0b",
+      transparent: true,
+      opacity: 0.36,
       depthWrite: false,
       side: THREE.DoubleSide
     })
@@ -375,7 +445,16 @@ export function createLivingNorthSeaActors(
     new THREE.MeshBasicMaterial({
       color: "#34d399",
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  const irReticleRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: "#fbbf24",
+      transparent: true,
+      opacity: 0.72,
       depthWrite: false,
       side: THREE.DoubleSide
     })
@@ -401,542 +480,497 @@ export function createLivingNorthSeaActors(
   );
 
   // ---------------------------------------------------------------------------
-  // ACTOR 1: FOREGROUND PLATFORM BALCONY + 3D OFFSHORE ESG VERIFICATION ENGINEER
-  //          + ILLUMINATED CBAM CARBON-FLOW TELEMETRY STAND
+  // ACTOR 1: ROTTERDAM SHORE-POWER COLD-IRONING ROBOTIC ARM, GREEN-METHANOL
+  //          BUNKERING MANIFOLD & ILLUMINATED CBAM TELEMETRY TOTEM PIER
   // ---------------------------------------------------------------------------
-  const balconyGroup = new THREE.Group();
-  balconyGroup.position.set(6.9, 5.15, 8.2);
-  balconyGroup.rotation.y = -0.34;
-  root.add(balconyGroup);
+  const shorePierGroup = new THREE.Group();
+  shorePierGroup.position.set(5.65, 0.0, 6.95);
+  root.add(shorePierGroup);
 
-  const balconyDeck = tagActorPickable(
-    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.24, 2.8)), deckSteelMat),
+  // Grounded marine concrete-and-steel bunkering pier deck (top at y = 2.18)
+  const pierDeck = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.34, 4.4)), deckSteelMat),
     "cbam_verified"
   );
-  balconyDeck.castShadow = allowShadows;
-  balconyDeck.receiveShadow = allowShadows;
-  balconyGroup.add(balconyDeck);
+  pierDeck.position.set(0, 2.01, 0);
+  pierDeck.castShadow = allowShadows;
+  pierDeck.receiveShadow = allowShadows;
+  shorePierGroup.add(pierDeck);
 
-  const deckTrimF = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(4.46, 0.08, 0.08)),
+  // Emerald clean-energy quay curb trim along front (+Z) and berth-facing (-X) edges
+  const pierTrimFront = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(5.26, 0.09, 0.1)),
     emeraldGlowMat
   );
-  deckTrimF.position.set(0, 0.02, 1.42);
-  balconyGroup.add(deckTrimF);
-  const deckTrimL = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.08, 0.08, 2.86)),
+  pierTrimFront.position.set(0, 2.1, 2.22);
+  shorePierGroup.add(pierTrimFront);
+
+  const pierTrimChannel = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.1, 0.09, 4.46)),
     emeraldGlowMat
   );
-  deckTrimL.position.set(-2.22, 0.02, 0);
-  balconyGroup.add(deckTrimL);
+  pierTrimChannel.position.set(-2.62, 2.1, 0);
+  shorePierGroup.add(pierTrimChannel);
 
-  // Grounded 4-leg offshore marine steel jacket descending below waterline (local y = -5.15 is water)
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 7.0, 10));
-  const legCoords: readonly [number, number][] = [
-    [-1.85, -1.1],
-    [1.85, -1.1],
-    [-1.85, 1.1],
-    [1.85, 1.1]
-  ];
-  for (const [lx, lz] of legCoords) {
-    const leg = new THREE.Mesh(legGeo, marineYellowMat);
-    leg.position.set(lx, -3.6, lz);
-    balconyGroup.add(leg);
+  const pierYellowBumper = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.16, 4.32)),
+    marineYellowMat
+  );
+  pierYellowBumper.position.set(-2.62, 1.9, 0);
+  shorePierGroup.add(pierYellowBumper);
+
+  // 3 Heavy Marine Rubber Berth Fenders along channel wall facing the Panamax carrier
+  const fenderGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 1.35, 10));
+  for (const fz of [-1.45, 0.0, 1.45]) {
+    const fender = new THREE.Mesh(fenderGeo, fenderRubberMat);
+    fender.position.set(-2.72, 1.15, fz);
+    shorePierGroup.add(fender);
   }
-  const braceGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 4.1, 6));
-  const braceF = new THREE.Mesh(braceGeo, deckSteelMat);
-  braceF.position.set(0, -2.55, 1.1);
-  braceF.rotation.z = Math.PI * 0.34;
-  balconyGroup.add(braceF);
-  const braceF2 = new THREE.Mesh(braceGeo, deckSteelMat);
-  braceF2.position.set(0, -2.55, 1.1);
-  braceF2.rotation.z = -Math.PI * 0.34;
-  balconyGroup.add(braceF2);
 
-  // Waterline contact foam ring around balcony jacket at world y = 0.045 (local y = -5.105)
-  const balconyFoam = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(1.75, 2.55, 20)),
+  // 4 Heavy Cylindrical Marine Dolphin Pilings anchored below waterline + diagonal steel braces
+  const pilingGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 3.85, 12));
+  const pilingCoords: readonly [number, number][] = [
+    [-2.15, -1.75],
+    [2.15, -1.75],
+    [-2.15, 1.75],
+    [2.15, 1.75]
+  ];
+  for (const [px, pz] of pilingCoords) {
+    const piling = new THREE.Mesh(pilingGeo, marineYellowMat);
+    piling.position.set(px, 0.02, pz);
+    shorePierGroup.add(piling);
+  }
+  const braceGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 4.5, 8));
+  const braceFront1 = new THREE.Mesh(braceGeo, darkIndustrialSteelMat);
+  braceFront1.position.set(0, 0.92, 1.75);
+  braceFront1.rotation.z = 1.18;
+  shorePierGroup.add(braceFront1);
+  const braceFront2 = new THREE.Mesh(braceGeo, darkIndustrialSteelMat);
+  braceFront2.position.set(0, 0.92, 1.75);
+  braceFront2.rotation.z = -1.18;
+  shorePierGroup.add(braceFront2);
+
+  // Waterline contact foam collar around pier jacket (y = 0.045)
+  const pierFoam = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(2.35, 3.3, 24)),
     foamMat
   );
-  balconyFoam.rotation.x = -Math.PI / 2;
-  balconyFoam.position.set(0, -5.105, 0);
-  balconyGroup.add(balconyFoam);
+  pierFoam.rotation.x = -Math.PI / 2;
+  pierFoam.position.set(0, 0.045, 0);
+  shorePierGroup.add(pierFoam);
 
-  // Structural access gangway linking balcony cleanly back onto the Right Quay
-  const gangway = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.4, 0.18, 4.8)),
+  // Utility Causeway & Pressurized Green-Methanol / 11kV Pipe Rack linking flush into Right Quay
+  const quayCauseway = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.2, 0.24, 3.1)),
     deckSteelMat
   );
-  gangway.position.set(0.55, -1.65, -2.95);
-  gangway.rotation.x = 0.62;
-  balconyGroup.add(gangway);
+  quayCauseway.position.set(0.75, 1.48, -3.25);
+  quayCauseway.rotation.x = 0.34;
+  shorePierGroup.add(quayCauseway);
 
-  // Back & side safety railings (front left open so Engineer & Stand are 100% unobstructed)
-  const railPostGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.96, 6));
-  for (const rx of [-2.1, -0.7, 0.7, 2.1]) {
-    const post = new THREE.Mesh(railPostGeo, brushedTitaniumMat);
-    post.position.set(rx, 0.6, -1.32);
-    balconyGroup.add(post);
+  const feedPipeGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.09, 3.3, 8));
+  feedPipeGeo.rotateX(Math.PI / 2);
+  const feedPipePower = new THREE.Mesh(feedPipeGeo, shoreConduitMat);
+  feedPipePower.position.set(-0.35, 1.85, -3.2);
+  feedPipePower.rotation.x = 0.24;
+  shorePierGroup.add(feedPipePower);
+
+  const feedPipeMethanol = new THREE.Mesh(feedPipeGeo, methanolConduitMat);
+  feedPipeMethanol.position.set(-0.75, 1.85, -3.2);
+  feedPipeMethanol.rotation.x = 0.24;
+  shorePierGroup.add(feedPipeMethanol);
+
+  // --- Green-Methanol (CH3OH) Bunkering Manifold & 11kV HV Frequency Converter Cabinet ---
+  const manifoldUnitGroup = new THREE.Group();
+  manifoldUnitGroup.position.set(-0.75, 2.18, -1.45);
+  shorePierGroup.add(manifoldUnitGroup);
+
+  const ch3ohTankGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 1.48, 14));
+  const ch3ohCapGeo = trackGeo(
+    new THREE.SphereGeometry(0.32, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)
+  );
+  const ch3ohCollarGeo = trackGeo(new THREE.CylinderGeometry(0.345, 0.345, 0.22, 14));
+
+  for (const tx of [-0.92, -0.18]) {
+    const tank = tagActorPickable(
+      new THREE.Mesh(ch3ohTankGeo, brushedTitaniumMat),
+      "subsea_inject"
+    );
+    tank.position.set(tx, 0.74, 0);
+    tank.castShadow = allowShadows;
+    manifoldUnitGroup.add(tank);
+
+    const cap = new THREE.Mesh(ch3ohCapGeo, pearlWhiteMat);
+    cap.position.set(tx, 1.48, 0);
+    manifoldUnitGroup.add(cap);
+
+    const collar = new THREE.Mesh(ch3ohCollarGeo, seaEmeraldMat);
+    collar.position.set(tx, 0.96, 0);
+    manifoldUnitGroup.add(collar);
   }
-  const backTopRail = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 4.26, 6)),
+
+  const manifoldBridgePipe = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 1.15, 10)),
+    methanolConduitMat
+  );
+  manifoldBridgePipe.rotation.z = Math.PI / 2;
+  manifoldBridgePipe.position.set(-0.55, 1.32, 0.26);
+  manifoldUnitGroup.add(manifoldBridgePipe);
+
+  // 11 kV Shore-to-Ship Frequency Converter Inverter Cabinet
+  const hvCabinet = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 1.32, 0.78)), darkIndustrialSteelMat),
+    "cbam_verified"
+  );
+  hvCabinet.position.set(0.88, 0.66, 0.02);
+  hvCabinet.castShadow = allowShadows;
+  manifoldUnitGroup.add(hvCabinet);
+
+  const hvStatusStrip = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.22, 0.1, 0.82)),
+    emeraldGlowMat
+  );
+  hvStatusStrip.position.set(0.88, 1.24, 0.02);
+  manifoldUnitGroup.add(hvStatusStrip);
+
+  const hvVentBar = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.86, 0.34, 0.06)),
+    cyanGlowMat
+  );
+  hvVentBar.position.set(0.88, 0.74, 0.41);
+  manifoldUnitGroup.add(hvVentBar);
+
+  // --- Automated Shore-Power Cold-Ironing & Green-Methanol Articulated Robotic Arm ---
+  // Mounted at pier front-left: local (-1.35, 2.18, -0.35) -> world (4.30, 2.18, 6.60)
+  const armBaseGroup = new THREE.Group();
+  armBaseGroup.position.set(-1.35, 2.18, -0.35);
+  shorePierGroup.add(armBaseGroup);
+
+  const armPedestal = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.64, 0.76, 0.52, 16)), darkIndustrialSteelMat),
+    "cbam_verified"
+  );
+  armPedestal.position.y = 0.26;
+  armPedestal.castShadow = allowShadows;
+  armBaseGroup.add(armPedestal);
+
+  const armPedestalRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.68, 0.065, 8, 22)),
+    emeraldGlowMat
+  );
+  armPedestalRing.rotation.x = Math.PI / 2;
+  armPedestalRing.position.y = 0.52;
+  armBaseGroup.add(armPedestalRing);
+
+  // Slewing Turret (rotates around Y to track Panamax starboard receptacle)
+  const armTurretGroup = new THREE.Group();
+  armTurretGroup.position.set(0, 0.52, 0);
+  armBaseGroup.add(armTurretGroup);
+
+  const turretCore = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.5, 0.58, 0.46, 16)), brushedTitaniumMat),
+    "cbam_verified"
+  );
+  turretCore.position.y = 0.23;
+  armTurretGroup.add(turretCore);
+
+  // Twin armored cheek plates holding shoulder trunnion
+  const cheekGeo = trackGeo(new THREE.BoxGeometry(0.62, 0.56, 0.14));
+  for (const cz of [-0.28, 0.28]) {
+    const cheek = new THREE.Mesh(cheekGeo, darkIndustrialSteelMat);
+    cheek.position.set(0, 0.48, cz);
+    armTurretGroup.add(cheek);
+  }
+
+  // Counterweight housing on rear (+X) of turret for authentic heavy industrial balance
+  const counterWeight = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.64, 0.48, 0.72)),
+    marineYellowMat
+  );
+  counterWeight.position.set(0.52, 0.4, 0);
+  armTurretGroup.add(counterWeight);
+
+  // Shoulder Pivot at turret local (0, 0.45, 0) -> world (4.30, 3.15, 6.60)
+  // Positive rotation.z swings +Y boom cleanly leftward (-X) toward the docked Panamax carrier!
+  const shoulderPivot = new THREE.Group();
+  shoulderPivot.position.set(0, 0.45, 0);
+  armTurretGroup.add(shoulderPivot);
+
+  const shoulderDrum = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.78, 14)),
+    marineYellowMat
+  );
+  shoulderDrum.rotation.x = Math.PI / 2;
+  shoulderPivot.add(shoulderDrum);
+
+  // Lower Heavy Steel-and-Emerald Hydraulic Boom (Length L1 = 2.55m along +Y)
+  const lowerSparGeo = trackGeo(new THREE.BoxGeometry(0.22, 2.55, 0.11));
+  for (const sz of [-0.18, 0.18]) {
+    const spar = tagActorPickable(
+      new THREE.Mesh(lowerSparGeo, darkIndustrialSteelMat),
+      "subsea_inject"
+    );
+    spar.position.set(0, 1.275, sz);
+    spar.castShadow = allowShadows;
+    shoulderPivot.add(spar);
+  }
+  const lowerSpineEmerald = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 2.48, 10)),
+    shoreConduitMat
+  );
+  lowerSpineEmerald.position.set(-0.04, 1.275, 0);
+  shoulderPivot.add(lowerSpineEmerald);
+
+  const lowerMethanolTube = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.062, 0.062, 2.44, 10)),
+    methanolConduitMat
+  );
+  lowerMethanolTube.position.set(0.11, 1.275, 0);
+  shoulderPivot.add(lowerMethanolTube);
+
+  // Hydraulic actuator ram running along underside of lower boom
+  const hydraulicRam = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.085, 0.11, 1.45, 10)),
     brushedTitaniumMat
   );
-  backTopRail.rotation.z = Math.PI / 2;
-  backTopRail.position.set(0, 1.06, -1.32);
-  balconyGroup.add(backTopRail);
+  hydraulicRam.position.set(-0.24, 0.88, 0);
+  hydraulicRam.rotation.z = -0.14;
+  shoulderPivot.add(hydraulicRam);
 
-  for (const side of [-1, 1]) {
-    const sideRail = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 2.55, 6)),
-      brushedTitaniumMat
-    );
-    sideRail.rotation.x = Math.PI / 2;
-    sideRail.position.set(side * 2.1, 1.06, -0.04);
-    balconyGroup.add(sideRail);
-    const frontPost = new THREE.Mesh(railPostGeo, brushedTitaniumMat);
-    frontPost.position.set(side * 2.1, 0.6, 1.24);
-    balconyGroup.add(frontPost);
+  // 3 Pulsing Clean-Energy Transfer Rings sliding along Lower Boom
+  const energyRingGeo = trackGeo(new THREE.TorusGeometry(0.26, 0.048, 8, 18));
+  energyRingGeo.rotateX(Math.PI / 2);
+  const lowerEnergyRings: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ring = new THREE.Mesh(energyRingGeo, shoreTransferRingMat);
+    ring.position.set(0, 0.4 + i * 0.72, 0);
+    shoulderPivot.add(ring);
+    lowerEnergyRings.push(ring);
   }
 
-  // --- Sculpted Expressive 3D Offshore ESG Verification Engineer ---
-  const engineerGroup = new THREE.Group();
-  engineerGroup.position.set(-0.62, 0.12, 0.28);
-  engineerGroup.scale.setScalar(1.66);
-  balconyGroup.add(engineerGroup);
+  // Elbow Joint Pivot at tip of Lower Boom (0, 2.55, 0)
+  const elbowPivot = new THREE.Group();
+  elbowPivot.position.set(0, 2.55, 0);
+  shoulderPivot.add(elbowPivot);
 
-  const skinMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#f5c7a5",
-      emissive: new THREE.Color("#d08c66"),
-      emissiveIntensity: 0.28,
-      roughness: 0.48,
-      metalness: 0.02
-    })
-  );
-  const cheekMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#f29b8a",
-      emissive: new THREE.Color("#d97766"),
-      emissiveIntensity: 0.22,
-      roughness: 0.6,
-      metalness: 0.0
-    })
-  );
-  const hairMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#2a1d17",
-      roughness: 0.62,
-      metalness: 0.08
-    })
-  );
-  const scleraMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#ffffff",
-      emissive: new THREE.Color("#e2e8f0"),
-      emissiveIntensity: 0.35,
-      roughness: 0.2,
-      metalness: 0.0
-    })
-  );
-  const irisMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#1b2a4a",
-      roughness: 0.2,
-      metalness: 0.15
-    })
-  );
-  const pupilMat = trackMat(new THREE.MeshBasicMaterial({ color: "#090d16" }));
-  const catchlightMat = trackMat(new THREE.MeshBasicMaterial({ color: "#ffffff" }));
-  const smileMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#c9534f",
-      emissive: new THREE.Color("#8f2c2a"),
-      emissiveIntensity: 0.25,
-      roughness: 0.4
-    })
-  );
-  const coatMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#172638",
-      roughness: 0.62,
-      metalness: 0.14
-    })
-  );
-  const safetyOrangeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#f97316",
-      emissive: new THREE.Color("#c2410c"),
-      emissiveIntensity: 0.24,
-      roughness: 0.42,
-      metalness: 0.1
-    })
-  );
-  const reflectiveStripeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#e2f5f0",
-      emissive: new THREE.Color("#99f6e4"),
-      emissiveIntensity: 0.45,
-      roughness: 0.2,
-      metalness: 0.55
-    })
-  );
-  const bootMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: "#111827",
-      roughness: 0.7,
-      metalness: 0.18
-    })
-  );
-
-  // Boots + Legs (grounded cleanly at y = 0)
-  const bootGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.12, 0.24));
-  const bootTrimGeo = trackGeo(new THREE.BoxGeometry(0.15, 0.035, 0.25));
-  const legUpperGeo = trackGeo(new THREE.CylinderGeometry(0.082, 0.072, 0.72, 10));
-  for (const sx of [-0.115, 0.115]) {
-    const boot = new THREE.Mesh(bootGeo, bootMat);
-    boot.position.set(sx, 0.06, 0.03);
-    engineerGroup.add(boot);
-
-    const trim = new THREE.Mesh(bootTrimGeo, marineYellowMat);
-    trim.position.set(sx, 0.02, 0.03);
-    engineerGroup.add(trim);
-
-    const leg = new THREE.Mesh(legUpperGeo, coatMat);
-    leg.position.set(sx, 0.47, 0);
-    engineerGroup.add(leg);
-  }
-
-  const upperBodyGroup = new THREE.Group();
-  upperBodyGroup.position.set(0, 0.82, 0);
-  engineerGroup.add(upperBodyGroup);
-
-  const torsoMesh = tagActorPickable(
-    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.225, 0.185, 0.56, 14)), coatMat),
+  const elbowDrum = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.26, 0.26, 0.66, 14)), brushedTitaniumMat),
     "cbam_verified"
   );
-  torsoMesh.position.y = 0.28;
-  torsoMesh.scale.set(1.06, 1.0, 0.72);
-  torsoMesh.castShadow = allowShadows;
-  upperBodyGroup.add(torsoMesh);
+  elbowDrum.rotation.x = Math.PI / 2;
+  elbowPivot.add(elbowDrum);
 
-  const vestCore = tagActorPickable(
-    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.236, 0.198, 0.44, 14)), safetyOrangeMat),
+  const elbowRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.28, 0.045, 8, 18)),
+    emeraldGlowMat
+  );
+  elbowRing.position.set(0, 0, 0.34);
+  elbowPivot.add(elbowRing);
+
+  const elbowRingBack = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.28, 0.045, 8, 18)),
+    emeraldGlowMat
+  );
+  elbowRingBack.position.set(0, 0, -0.34);
+  elbowPivot.add(elbowRingBack);
+
+  // Upper Articulated Cold-Ironing & Green-Methanol Jib (Length L2 = 2.75m along +Y)
+  const upperJibCore = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.2, 2.75, 0.24)), brushedTitaniumMat),
     "cbam_verified"
   );
-  vestCore.position.y = 0.29;
-  vestCore.scale.set(1.08, 1.0, 0.76);
-  upperBodyGroup.add(vestCore);
+  upperJibCore.position.set(0, 1.375, 0);
+  upperJibCore.castShadow = allowShadows;
+  elbowPivot.add(upperJibCore);
 
-  const vestEmeraldBelt = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.214, 0.206, 0.11, 14)),
+  const upperJibStripe = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.22, 1.9, 0.08)),
     seaEmeraldMat
   );
-  vestEmeraldBelt.position.y = 0.12;
-  vestEmeraldBelt.scale.set(1.09, 1.0, 0.78);
-  upperBodyGroup.add(vestEmeraldBelt);
+  upperJibStripe.position.set(0, 1.35, 0.13);
+  elbowPivot.add(upperJibStripe);
 
-  const stripeHoriz = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.228, 0.222, 0.045, 14)),
-    reflectiveStripeMat
+  const upperPowerPipe = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 2.68, 10)),
+    shoreConduitMat
   );
-  stripeHoriz.position.y = 0.25;
-  stripeHoriz.scale.set(1.1, 1.0, 0.8);
-  upperBodyGroup.add(stripeHoriz);
+  upperPowerPipe.position.set(-0.14, 1.375, 0.06);
+  elbowPivot.add(upperPowerPipe);
 
-  for (const sx of [-0.11, 0.11]) {
-    const vStripe = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.042, 0.36, 0.03)),
-      reflectiveStripeMat
-    );
-    vStripe.position.set(sx, 0.32, 0.175);
-    upperBodyGroup.add(vStripe);
+  const upperMethanolPipe = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.058, 0.058, 2.68, 10)),
+    methanolConduitMat
+  );
+  upperMethanolPipe.position.set(-0.14, 1.375, -0.08);
+  elbowPivot.add(upperMethanolPipe);
+
+  // 3 Pulsing Clean-Energy Transfer Rings sliding along Upper Jib toward Coupler Head
+  const upperEnergyRings: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ring = new THREE.Mesh(energyRingGeo, shoreTransferRingMat);
+    ring.scale.setScalar(0.86);
+    ring.position.set(-0.04, 0.42 + i * 0.76, 0);
+    elbowPivot.add(ring);
+    upperEnergyRings.push(ring);
   }
 
-  const collar = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 0.09, 12)),
-    seaEmeraldMat
+  // Self-Leveling Quick-Connect Cold-Ironing & CH3OH Coupler Head at wrist (0, 2.75, 0)
+  const couplerHeadGroup = new THREE.Group();
+  couplerHeadGroup.position.set(0, 2.75, 0);
+  elbowPivot.add(couplerHeadGroup);
+
+  const wristJoint = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.44, 12)),
+    marineYellowMat
   );
-  collar.position.y = 0.56;
-  upperBodyGroup.add(collar);
+  wristJoint.rotation.x = Math.PI / 2;
+  couplerHeadGroup.add(wristJoint);
 
-  const neck = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.068, 0.075, 0.11, 10)),
-    skinMat
-  );
-  neck.position.y = 0.62;
-  upperBodyGroup.add(neck);
-
-  // --- Expressive Sculpted Head Group (Hair & Hard Hat Strictly Tilted Back!) ---
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.68, 0.01);
-  upperBodyGroup.add(headGroup);
-
-  const headMesh = tagActorPickable(
-    new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 16, 14)), skinMat),
+  const couplerShroud = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.3, 0.56, 8)), darkIndustrialSteelMat),
     "cbam_verified"
   );
-  headMesh.position.set(0, 0.21, 0);
-  headMesh.scale.set(0.95, 1.04, 0.96);
-  headGroup.add(headMesh);
+  couplerShroud.position.set(0, -0.34, 0);
+  couplerHeadGroup.add(couplerShroud);
 
-  const scleraGeo = trackGeo(new THREE.SphereGeometry(0.037, 10, 8));
-  const irisGeo = trackGeo(new THREE.SphereGeometry(0.024, 10, 8));
-  const pupilGeo = trackGeo(new THREE.SphereGeometry(0.013, 8, 6));
-  const catchGeo = trackGeo(new THREE.SphereGeometry(0.0085, 6, 6));
-  const browGeo = trackGeo(new THREE.TorusGeometry(0.042, 0.008, 6, 10, Math.PI * 0.72));
-  const cheekGeo = trackGeo(new THREE.SphereGeometry(0.032, 8, 6));
-  const earGeo = trackGeo(new THREE.SphereGeometry(0.032, 8, 6));
+  const couplerLockCollar = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.32, 0.055, 8, 18)),
+    emeraldGlowMat
+  );
+  couplerLockCollar.rotation.x = Math.PI / 2;
+  couplerLockCollar.position.set(0, -0.62, 0);
+  couplerHeadGroup.add(couplerLockCollar);
 
-  for (const side of [-1, 1]) {
-    const ex = side * 0.072;
-    const ey = 0.242;
-    const ez = 0.184;
+  // Live Energized Umbilical Transfer Core + 3 Descending Energy Rings (coupler -> vessel hull)
+  const umbilicalBeam = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 0.85, 12)),
+    shoreUmbilicalBeamMat
+  );
+  umbilicalBeam.position.set(0, -0.96, 0);
+  couplerHeadGroup.add(umbilicalBeam);
 
-    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-    sclera.position.set(ex, ey, ez);
-    sclera.scale.set(1.05, 0.96, 0.68);
-    headGroup.add(sclera);
-
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(ex, ey, ez + 0.016);
-    iris.scale.set(1.0, 1.0, 0.58);
-    headGroup.add(iris);
-
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.set(ex, ey, ez + 0.025);
-    pupil.scale.set(1.0, 1.0, 0.5);
-    headGroup.add(pupil);
-
-    const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-    catchlight.position.set(ex + 0.01, ey + 0.01, ez + 0.031);
-    headGroup.add(catchlight);
-
-    const brow = new THREE.Mesh(browGeo, hairMat);
-    brow.position.set(ex, ey + 0.024, ez - 0.002);
-    brow.rotation.z = Math.PI * 0.14 - side * 0.08;
-    headGroup.add(brow);
-
-    const cheek = new THREE.Mesh(cheekGeo, cheekMat);
-    cheek.position.set(side * 0.108, 0.182, 0.172);
-    cheek.scale.set(1.05, 0.65, 0.4);
-    headGroup.add(cheek);
-
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(side * 0.205, 0.205, -0.01);
-    ear.scale.set(0.55, 1.15, 0.75);
-    headGroup.add(ear);
+  const dockPulseRings: THREE.Mesh[] = [];
+  const dockRingGeo = trackGeo(new THREE.TorusGeometry(0.28, 0.042, 8, 18));
+  dockRingGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < 3; i++) {
+    const dr = new THREE.Mesh(dockRingGeo, shoreTransferRingMat);
+    dr.position.set(0, -0.65 - i * 0.25, 0);
+    couplerHeadGroup.add(dr);
+    dockPulseRings.push(dr);
   }
 
-  const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 8, 6)), skinMat);
-  nose.position.set(0, 0.208, 0.214);
-  nose.scale.set(0.85, 1.15, 1.05);
-  headGroup.add(nose);
-
-  const smile = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.054, 0.0105, 6, 12, Math.PI * 0.74)),
-    smileMat
+  // Starboard Vessel Docking Receptacle Halo (tracks live vesselZ right beside Panamax starboard rail)
+  const vesselDockHalo = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(0.32, 0.62, 20)),
+    vesselDockHaloMat
   );
-  smile.position.set(0, 0.176, 0.194);
-  smile.rotation.z = Math.PI + Math.PI * 0.13;
-  headGroup.add(smile);
+  vesselDockHalo.rotation.x = -Math.PI / 2;
+  vesselDockHalo.position.set(1.16, 1.38, 6.6);
+  root.add(vesselDockHalo);
 
-  // Back-Tilted Hair Dome + Ponytail (NEVER covers forehead or front face +Z!)
-  const hairCap = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.232, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.44)),
-    hairMat
+  // --- Illuminated Rotterdam CBAM Telemetry Totem (Right side of Pier, 100% Unobstructed!) ---
+  const totemGroup = new THREE.Group();
+  totemGroup.position.set(1.38, 2.18, 0.42);
+  totemGroup.rotation.y = -0.22;
+  shorePierGroup.add(totemGroup);
+
+  const totemBase = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.05, 0.24, 0.92)),
+    darkIndustrialSteelMat
   );
-  hairCap.position.set(0, 0.238, -0.072);
-  hairCap.rotation.x = -0.64;
-  headGroup.add(hairCap);
+  totemBase.position.y = 0.12;
+  totemGroup.add(totemBase);
 
-  const ponytail = new THREE.Mesh(
-    trackGeo(new THREE.ConeGeometry(0.068, 0.24, 10)),
-    hairMat
+  const totemBaseGlow = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.08, 0.06, 0.95)),
+    emeraldGlowMat
   );
-  ponytail.position.set(0, 0.155, -0.255);
-  ponytail.rotation.x = -2.52;
-  headGroup.add(ponytail);
+  totemBaseGlow.position.y = 0.25;
+  totemGroup.add(totemBaseGlow);
 
-  // Glossy Pearl-White Marine Safety Hard Hat (perched high & tilted back!)
-  const hatDome = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.252, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.42)),
-    pearlWhiteMat
+  // Twin brushed-titanium structural monolith columns
+  const totemColGeo = trackGeo(new THREE.BoxGeometry(0.16, 2.65, 0.28));
+  for (const sx of [-0.94, 0.94]) {
+    const col = new THREE.Mesh(totemColGeo, brushedTitaniumMat);
+    col.position.set(sx, 1.54, 0);
+    col.castShadow = allowShadows;
+    totemGroup.add(col);
+  }
+
+  // Main Carbon Screen Housing
+  const totemCabinet = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.94, 1.48, 0.28)), carbonMat),
+    "cbam_verified"
   );
-  hatDome.position.set(0, 0.305, -0.024);
-  hatDome.rotation.x = -0.22;
-  headGroup.add(hatDome);
+  totemCabinet.position.set(0, 1.88, 0);
+  totemCabinet.rotation.x = -0.08;
+  totemCabinet.castShadow = allowShadows;
+  totemGroup.add(totemCabinet);
 
-  const hatRidge = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.056, 0.048, 0.34)),
-    seaEmeraldMat
-  );
-  hatRidge.position.set(0, 0.525, -0.055);
-  hatRidge.rotation.x = -0.22;
-  headGroup.add(hatRidge);
-
-  const hatVisor = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.255, 0.262, 0.028, 14, 1, false, -0.75, 1.5)),
-    pearlWhiteMat
-  );
-  hatVisor.position.set(0, 0.365, 0.032);
-  hatVisor.rotation.x = -0.26;
-  headGroup.add(hatVisor);
-
-  // Left Arm Holding Illuminated ESG Inspection Tablet
-  const leftArmGroup = new THREE.Group();
-  leftArmGroup.position.set(-0.255, 0.49, 0.02);
-  upperBodyGroup.add(leftArmGroup);
-
-  const upperArmGeo = trackGeo(new THREE.CylinderGeometry(0.058, 0.052, 0.32, 8));
-  const forearmGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.044, 0.28, 8));
-  const handGeo = trackGeo(new THREE.SphereGeometry(0.048, 8, 6));
-
-  const leftUpper = new THREE.Mesh(upperArmGeo, coatMat);
-  leftUpper.position.set(-0.02, -0.14, 0.04);
-  leftUpper.rotation.x = -0.35;
-  leftUpper.rotation.z = -0.12;
-  leftArmGroup.add(leftUpper);
-
-  const leftFore = new THREE.Mesh(forearmGeo, coatMat);
-  leftFore.position.set(0.04, -0.24, 0.21);
-  leftFore.rotation.x = -1.28;
-  leftFore.rotation.z = 0.28;
-  leftArmGroup.add(leftFore);
-
-  const leftHand = new THREE.Mesh(handGeo, skinMat);
-  leftHand.position.set(0.08, -0.22, 0.34);
-  leftArmGroup.add(leftHand);
-
-  const tabletTex = trackTex(createTabletTexture());
-  const tabletScreenMat = trackMat(
+  const totemTex = trackTex(createRotterdamTotemTexture());
+  const totemScreenMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: tabletTex,
-      emissiveMap: tabletTex,
+      map: totemTex,
+      emissiveMap: totemTex,
       emissive: new THREE.Color("#ffffff"),
-      emissiveIntensity: 0.78,
-      roughness: 0.2,
-      metalness: 0.1
-    })
-  );
-  const tabletBody = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.36, 0.26, 0.028)),
-    carbonMat
-  );
-  tabletBody.position.set(0.11, -0.16, 0.38);
-  tabletBody.rotation.set(-0.52, 0.22, -0.08);
-  leftArmGroup.add(tabletBody);
-
-  const tabletScreen = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.32, 0.22)),
-    tabletScreenMat
-  );
-  tabletScreen.position.set(0, 0, 0.016);
-  tabletBody.add(tabletScreen);
-
-  // Right Arm (gestures gracefully outward toward Telemetry Stand / upward in verification)
-  const rightArmGroup = new THREE.Group();
-  rightArmGroup.position.set(0.255, 0.49, 0.02);
-  upperBodyGroup.add(rightArmGroup);
-
-  const rightUpper = new THREE.Mesh(upperArmGeo, coatMat);
-  rightUpper.position.set(0.05, -0.14, 0.03);
-  rightUpper.rotation.z = 0.24;
-  rightArmGroup.add(rightUpper);
-
-  const rightForeGroup = new THREE.Group();
-  rightForeGroup.position.set(0.09, -0.26, 0.05);
-  rightArmGroup.add(rightForeGroup);
-
-  const rightFore = new THREE.Mesh(forearmGeo, coatMat);
-  rightFore.position.set(0.04, -0.09, 0.11);
-  rightFore.rotation.x = -0.82;
-  rightFore.rotation.z = 0.18;
-  rightForeGroup.add(rightFore);
-
-  const rightHand = new THREE.Mesh(handGeo, skinMat);
-  rightHand.position.set(0.07, -0.15, 0.23);
-  rightForeGroup.add(rightHand);
-
-  // --- Illuminated CBAM Carbon-Flow Telemetry Stand ---
-  const standGroup = new THREE.Group();
-  standGroup.position.set(0.92, 0.12, 0.14);
-  standGroup.rotation.y = -0.16;
-  balconyGroup.add(standGroup);
-
-  const standBase = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.48, 0.14, 0.78)),
-    deckSteelMat
-  );
-  standBase.position.y = 0.07;
-  standGroup.add(standBase);
-
-  for (const sx of [-0.46, 0.46]) {
-    const col = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.065, 0.08, 1.42, 10)),
-      brushedTitaniumMat
-    );
-    col.position.set(sx, 0.8, -0.06);
-    standGroup.add(col);
-  }
-
-  const consoleHood = tagActorPickable(
-    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.74, 1.12, 0.2)), carbonMat),
-    "cbam_verified"
-  );
-  consoleHood.position.set(0, 1.72, 0.0);
-  consoleHood.rotation.x = -0.18;
-  standGroup.add(consoleHood);
-
-  const standTex = trackTex(createTelemetryStandTexture());
-  const standScreenMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: standTex,
-      emissiveMap: standTex,
-      emissive: new THREE.Color("#ffffff"),
-      emissiveIntensity: 0.94,
+      emissiveIntensity: 0.96,
       roughness: 0.18,
       metalness: 0.1
     })
   );
-  const standScreen = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(1.6, 0.98)),
-    standScreenMat
+  const totemScreen = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(1.78, 1.32)),
+    totemScreenMat
   );
-  standScreen.position.set(0, 0, 0.105);
-  consoleHood.add(standScreen);
+  totemScreen.position.set(0, 0, 0.145);
+  totemCabinet.add(totemScreen);
 
-  const standHeaderBar = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.76, 0.08, 0.22)),
+  // Architectural Weather Canopy & CBAM Gold Trim Header above Totem
+  const totemCanopy = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.18, 0.14, 0.62)),
+    darkIndustrialSteelMat
+  );
+  totemCanopy.position.set(0, 2.86, 0.08);
+  totemGroup.add(totemCanopy);
+
+  const totemHeaderGlow = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.12, 0.08, 0.08)),
     emeraldGlowMat
   );
-  standHeaderBar.position.set(0, 0.59, 0);
-  consoleHood.add(standHeaderBar);
+  totemHeaderGlow.position.set(0, 2.84, 0.4);
+  totemGroup.add(totemHeaderGlow);
 
-  // CBAM Verified Emerald-Gold Halo crowning Telemetry Stand
-  const standHaloGroup = new THREE.Group();
-  standHaloGroup.position.set(0, 2.75, 0);
-  standGroup.add(standHaloGroup);
+  const totemGoldAccent = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.96, 0.07, 0.3)),
+    marineYellowMat
+  );
+  totemGoldAccent.position.set(0, 1.08, 0);
+  totemGroup.add(totemGoldAccent);
 
-  const standHaloOuter = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.76, 0.042, 8, 22)),
+  // CBAM Verified Emerald-Gold Halo crowning Rotterdam Telemetry Totem
+  const totemHaloGroup = new THREE.Group();
+  totemHaloGroup.position.set(0, 3.55, 0);
+  totemGroup.add(totemHaloGroup);
+
+  const totemHaloOuter = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.82, 0.054, 8, 22)),
     emeraldHaloMat
   );
-  standHaloOuter.rotation.x = Math.PI / 2;
-  standHaloGroup.add(standHaloOuter);
+  totemHaloOuter.rotation.x = Math.PI / 2;
+  totemHaloGroup.add(totemHaloOuter);
 
-  const standHaloInner = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.54, 0.032, 8, 20)),
+  const totemHaloInner = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.58, 0.044, 8, 20)),
     goldHaloMat
   );
-  standHaloInner.rotation.x = Math.PI / 2;
-  standHaloGroup.add(standHaloInner);
+  totemHaloInner.rotation.x = Math.PI / 2;
+  totemHaloGroup.add(totemHaloInner);
 
-  const standSealDiamond = new THREE.Mesh(
-    trackGeo(new THREE.OctahedronGeometry(0.22, 0)),
+  const totemSealDiamond = new THREE.Mesh(
+    trackGeo(new THREE.OctahedronGeometry(0.24, 0)),
     emeraldHaloMat
   );
-  standHaloGroup.add(standSealDiamond);
+  totemHaloGroup.add(totemSealDiamond);
 
   // ---------------------------------------------------------------------------
   // ACTOR 2: OFFSHORE CO2 INJECTION MANIFOLD & SUBSEA WELLHEAD RISER PLATFORM
@@ -1260,41 +1294,82 @@ export function createLivingNorthSeaActors(
   }
 
   // ---------------------------------------------------------------------------
-  // ACTOR 4: OFFSHORE INSPECTION QUAD-DRONE + OPTICAL METHANE-DETECTION LASER FAN
+  // ACTOR 4: AUTONOMOUS MARITIME EMISSIONS-SNIFFER QUADCOPTER DRONE
+  //          + DUAL CYAN/AMBER IR PLUME SPECTROMETER BEAM
   // ---------------------------------------------------------------------------
   const droneGroup = new THREE.Group();
-  droneGroup.position.set(4.8, 10.2, -1.6);
-  droneGroup.scale.setScalar(1.42);
+  droneGroup.position.set(3.1, 8.6, 2.2);
+  droneGroup.scale.setScalar(1.38);
   root.add(droneGroup);
 
   const droneBody = tagActorPickable(
-    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.28, 0.62)), pearlWhiteMat),
+    new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.28, 0.64)), pearlWhiteMat),
     "drone_audit"
   );
   droneGroup.add(droneBody);
+
+  const droneChassisBand = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.0, 0.09, 0.68)),
+    carbonMat
+  );
+  droneChassisBand.position.y = -0.06;
+  droneGroup.add(droneChassisBand);
 
   const droneCanopy = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.32, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)),
     seaEmeraldMat
   );
   droneCanopy.position.set(0.04, 0.14, 0);
-  droneCanopy.scale.set(1.25, 0.65, 0.85);
+  droneCanopy.scale.set(1.25, 0.68, 0.86);
   droneGroup.add(droneCanopy);
 
+  // Top RTK-GNSS Satellite Telemetry Mast + Strobe
+  const gnssMast = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.025, 0.03, 0.22, 6)),
+    brushedTitaniumMat
+  );
+  gnssMast.position.set(-0.18, 0.34, 0);
+  droneGroup.add(gnssMast);
+
+  const gnssDisc = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 12)),
+    pearlWhiteMat
+  );
+  gnssDisc.position.set(-0.18, 0.46, 0);
+  droneGroup.add(gnssDisc);
+
   const droneStrobe = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.08, 8, 6)),
+    trackGeo(new THREE.SphereGeometry(0.085, 8, 6)),
     droneStrobeMat
   );
-  droneStrobe.position.set(0, 0.36, 0);
+  droneStrobe.position.set(0.12, 0.37, 0);
   droneGroup.add(droneStrobe);
 
+  // Front-Mounted Dual-Prong Titanium Emissions-Sniffer Pitot Intake Probe
+  const snifferSnout = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.045, 0.065, 0.52, 8)),
+    brushedTitaniumMat
+  );
+  snifferSnout.rotation.z = Math.PI / 2;
+  snifferSnout.position.set(0.66, -0.02, 0);
+  droneGroup.add(snifferSnout);
+
+  const snifferIntakeCollar = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.075, 0.022, 6, 12)),
+    amberIrGlowMat
+  );
+  snifferIntakeCollar.rotation.y = Math.PI / 2;
+  snifferIntakeCollar.position.set(0.92, -0.02, 0);
+  droneGroup.add(snifferIntakeCollar);
+
+  // 4 Swept Carbon Arms + Emerald Protective Duct Shrouds + Twin-Blade Rotor Discs
   const rotorDiscs: THREE.Mesh[] = [];
-  const armGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.92, 6));
-  const shroudGeo = trackGeo(new THREE.TorusGeometry(0.34, 0.036, 6, 14));
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.94, 6));
+  const shroudGeo = trackGeo(new THREE.TorusGeometry(0.35, 0.038, 6, 14));
   shroudGeo.rotateX(Math.PI / 2);
-  const rotorGeo = trackGeo(new THREE.CircleGeometry(0.31, 12));
+  const rotorGeo = trackGeo(new THREE.CircleGeometry(0.32, 12));
   rotorGeo.rotateX(-Math.PI / 2);
-  const bladeBarGeo = trackGeo(new THREE.BoxGeometry(0.58, 0.015, 0.055));
+  const bladeBarGeo = trackGeo(new THREE.BoxGeometry(0.6, 0.015, 0.055));
 
   const rotorOffsets: readonly [number, number][] = [
     [0.64, 0.56],
@@ -1321,39 +1396,67 @@ export function createLivingNorthSeaActors(
     rotorDiscs.push(disc);
   }
 
+  // Underslung 3-Axis IR Plume Spectrometer Gimbal (Cyan LiDAR Fan + Amber IR Absorption Cone)
   const gimbalGroup = new THREE.Group();
   gimbalGroup.position.set(0.18, -0.22, 0);
   droneGroup.add(gimbalGroup);
 
-  const sensorPod = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.16, 10, 8)),
-    carbonMat
+  const sensorPod = tagActorPickable(
+    new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.17, 10, 8)), carbonMat),
+    "drone_audit"
   );
   gimbalGroup.add(sensorPod);
 
-  const sensorLens = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 10)),
+  const sensorLensCyan = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10)),
     cyanGlowMat
   );
-  sensorLens.position.set(0, -0.12, 0);
-  gimbalGroup.add(sensorLens);
+  sensorLensCyan.position.set(0.04, -0.12, 0);
+  gimbalGroup.add(sensorLensCyan);
 
+  const sensorLensIr = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 0.065, 10)),
+    amberIrGlowMat
+  );
+  sensorLensIr.position.set(-0.05, -0.12, 0);
+  gimbalGroup.add(sensorLensIr);
+
+  // Outer Cyan Optical LiDAR Sweep Fan
   const laserFanCone = new THREE.Mesh(
-    trackGeo(new THREE.ConeGeometry(2.35, 6.2, 14, 1, true)),
+    trackGeo(new THREE.ConeGeometry(2.2, 5.4, 14, 1, true)),
     laserFanMat
   );
-  laserFanCone.position.set(0, -3.22, 0);
-  laserFanCone.scale.set(1.15, 1.0, 0.28);
+  laserFanCone.position.set(0, -2.82, 0);
+  laserFanCone.scale.set(1.12, 1.0, 0.34);
   gimbalGroup.add(laserFanCone);
 
+  // Inner Amber-Gold IR Plume Spectrometer Core Beam
+  const irPlumeCone = new THREE.Mesh(
+    trackGeo(new THREE.ConeGeometry(1.15, 5.4, 12, 1, true)),
+    irPlumeBeamMat
+  );
+  irPlumeCone.position.set(0, -2.82, 0);
+  irPlumeCone.scale.set(0.95, 1.0, 0.42);
+  gimbalGroup.add(irPlumeCone);
+
+  // Dual Concentric Scanning Target Reticle Rings (Cyan outer + Amber IR inner)
   const laserScanRing = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(1.72, 2.28, 18)),
+    trackGeo(new THREE.RingGeometry(1.62, 2.12, 18)),
     laserSweepRingMat
   );
   laserScanRing.rotation.x = -Math.PI / 2;
-  laserScanRing.position.set(0, -6.2, 0);
-  laserScanRing.scale.set(1.12, 0.34, 1.0);
+  laserScanRing.position.set(0, -5.42, 0);
+  laserScanRing.scale.set(1.08, 0.42, 1.0);
   gimbalGroup.add(laserScanRing);
+
+  const irReticleRing = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(0.74, 1.08, 16)),
+    irReticleRingMat
+  );
+  irReticleRing.rotation.x = -Math.PI / 2;
+  irReticleRing.position.set(0, -5.38, 0);
+  irReticleRing.scale.set(0.96, 0.46, 1.0);
+  gimbalGroup.add(irReticleRing);
 
   // Pre-allocated smooth runtime blend state (zero per-frame heap allocations!)
   let curTankerX = -8.55;
@@ -1361,21 +1464,22 @@ export function createLivingNorthSeaActors(
   let curTankerYaw = -0.2;
   let curCryoArm = 0.14;
   let curInjection = 0.18;
-  let curDroneX = 4.8;
-  let curDroneY = 10.2;
-  let curDroneZ = -1.6;
+  let curShoreArm = 0.42;
+  let curShoreSlew = 0.0;
+  let curDroneX = 3.1;
+  let curDroneY = 8.6;
+  let curDroneZ = 2.2;
   let curDroneYaw = -0.65;
-  let curLaserFan = 0.3;
-  let curHeadYaw = -0.3;
-  let curHeadPitch = -0.04;
-  let curRightArm = 0.26;
-  let curHalo = 0.14;
+  let curLaserFan = 0.48;
+  let curIrSpec = 0.42;
+  let curHalo = 0.18;
   let pulsePhase = 0;
+  let shoreFlowPhase = 0;
 
   return {
     root,
     pickables,
-    update(frame, dtSec, elapsedSec, isDaylight) {
+    update(frame, dtSec, elapsedSec, isDaylight, vesselZ = 6.2) {
       const clampedDt = Math.min(Math.max(dtSec, 0), 0.05);
       const blend = 1 - Math.exp(-9.0 * Math.max(clampedDt, 0.016));
 
@@ -1384,17 +1488,78 @@ export function createLivingNorthSeaActors(
       curTankerYaw += (frame.tankerYawRad - curTankerYaw) * blend;
       curCryoArm += (frame.cryoArmEngage - curCryoArm) * blend;
       curInjection += (frame.injectionActive - curInjection) * blend;
+      curShoreArm += (frame.shoreArmEngage - curShoreArm) * blend;
       curDroneX += (frame.droneX - curDroneX) * blend;
       curDroneY += (frame.droneY - curDroneY) * blend;
       curDroneZ += (frame.droneZ - curDroneZ) * blend;
       curDroneYaw += (frame.droneYawRad - curDroneYaw) * blend;
       curLaserFan += (frame.laserFanIntensity - curLaserFan) * blend;
-      curHeadYaw += (frame.engineerHeadYawRad - curHeadYaw) * blend;
-      curHeadPitch += (frame.engineerHeadPitchRad - curHeadPitch) * blend;
-      curRightArm += (frame.engineerRightArmRaise - curRightArm) * blend;
+      curIrSpec += (frame.irSpectrometerIntensity - curIrSpec) * blend;
       curHalo += (frame.cbamHaloIntensity - curHalo) * blend;
 
-      // 1. Update Liquid-CO2 Tanker Vessel & Wake Foam Rings
+      // Track Panamax starboard receptacle Z (vesselZ + 0.4) from turret world (4.30, 6.60)
+      const receptacleZ = vesselZ + 0.4;
+      const trackYaw = Math.atan2(receptacleZ - 6.6, 3.08);
+      const clampedTrackYaw = Math.max(-0.34, Math.min(0.34, trackYaw));
+      const targetSlew = clampedTrackYaw + frame.shoreArmSlewOffsetRad * (1 - curShoreArm * 0.65);
+      curShoreSlew += (targetSlew - curShoreSlew) * blend;
+
+      // 1. Update Automated Shore-Power Cold-Ironing Robotic Arm & Clean-Energy Rings
+      // Exact planar IK endpoints:
+      //   Stowed (0): alpha1 = 0.24 rad, beta = 2.48 rad (tall crane posture over pier)
+      //   Docked (1): alpha1 = 0.96 rad, beta = 1.76 rad (coupler collar dead-flush at (1.09, 1.48))
+      const alpha1 = 0.24 + curShoreArm * (0.96 - 0.24);
+      const beta = 2.48 + curShoreArm * (1.76 - 2.48);
+      armTurretGroup.rotation.y = curShoreSlew;
+      shoulderPivot.rotation.z = alpha1;
+      elbowPivot.rotation.z = beta;
+      // Keep coupler head strictly vertical (-Y) regardless of boom pitch!
+      couplerHeadGroup.rotation.z = -(alpha1 + beta);
+
+      shoreFlowPhase = (shoreFlowPhase + clampedDt * frame.shoreEnergyFlowSpeed) % 1.0;
+      const energyIntensity = 0.45 + curShoreArm * 1.45;
+      shoreConduitMat.emissiveIntensity = energyIntensity;
+      methanolConduitMat.emissiveIntensity = 0.35 + curShoreArm * 1.15;
+      shoreTransferRingMat.opacity = 0.22 + curShoreArm * 0.76;
+
+      for (let i = 0; i < lowerEnergyRings.length; i++) {
+        const u = (shoreFlowPhase + i / lowerEnergyRings.length) % 1.0;
+        const r = lowerEnergyRings[i];
+        r.position.y = 0.32 + u * 1.98;
+        const sc = 0.88 + curShoreArm * 0.22 + Math.sin(u * Math.PI) * 0.14;
+        r.scale.set(sc, 1.0, sc);
+      }
+      for (let i = 0; i < upperEnergyRings.length; i++) {
+        const u = (shoreFlowPhase + 0.18 + i / upperEnergyRings.length) % 1.0;
+        const r = upperEnergyRings[i];
+        r.position.y = 0.32 + u * 2.15;
+        const sc = 0.78 + curShoreArm * 0.2 + Math.sin(u * Math.PI) * 0.12;
+        r.scale.set(sc, 1.0, sc);
+      }
+
+      const dockActive = curShoreArm > 0.62;
+      const dockStrength = dockActive ? Math.min(1, (curShoreArm - 0.62) / 0.32) : 0;
+      umbilicalBeam.visible = dockActive;
+      vesselDockHalo.visible = dockActive;
+      shoreUmbilicalBeamMat.opacity = 0.18 + dockStrength * 0.58;
+      for (let i = 0; i < dockPulseRings.length; i++) {
+        const dr = dockPulseRings[i];
+        dr.visible = dockActive;
+        if (dockActive) {
+          const u = (shoreFlowPhase * 1.35 + i / dockPulseRings.length) % 1.0;
+          dr.position.y = -0.62 - u * 0.74;
+          const sc = 0.75 + u * 0.55;
+          dr.scale.set(sc, 1.0, sc);
+        }
+      }
+      if (dockActive) {
+        vesselDockHalo.position.set(1.16, 1.38, receptacleZ);
+        const haloPulse = 0.92 + Math.sin(elapsedSec * 4.2) * 0.16;
+        vesselDockHalo.scale.set(haloPulse, haloPulse, 1.0);
+        vesselDockHaloMat.opacity = 0.25 + dockStrength * 0.65;
+      }
+
+      // 2. Update Liquid-CO2 Tanker Vessel & Wake Foam Rings
       tankerGroup.position.set(curTankerX, frame.tankerY, curTankerZ);
       tankerGroup.rotation.set(frame.tankerPitchRad, curTankerYaw, frame.tankerRollRad);
       for (let i = 0; i < wakeRings.length; i++) {
@@ -1406,7 +1571,7 @@ export function createLivingNorthSeaActors(
         wakeRingMats[i].opacity = (1 - phase) * 0.56 * frame.wakeIntensity;
       }
 
-      // 2. Update Articulated Cryogenic Loading Arm & Pressurized Subsea CO2 Injection Pulses
+      // 3. Update Articulated Cryogenic Loading Arm & Pressurized Subsea CO2 Injection Pulses
       cryoArmPivot.rotation.z = -0.36 + curCryoArm * 0.36;
       cryoArmPivot.rotation.y = -0.28 + curCryoArm * 0.28;
       cryoFlowPipeMat.emissiveIntensity = 0.35 + curInjection * 1.65;
@@ -1441,39 +1606,45 @@ export function createLivingNorthSeaActors(
         subseaHaloMats[i].opacity = (1 - u) * (0.16 + curInjection * 0.76);
       }
 
-      // 3. Update Inspection Quad-Drone, Spinning Rotors & Optical Methane Laser Fan
+      // 4. Update Autonomous Maritime Emissions-Sniffer Quadcopter Drone & Cyan/Amber IR Beam
       droneGroup.position.set(curDroneX, curDroneY, curDroneZ);
       droneGroup.rotation.set(frame.dronePitchRad, curDroneYaw, frame.droneRollRad);
       for (let i = 0; i < rotorDiscs.length; i++) {
         rotorDiscs[i].rotation.y += clampedDt * (i % 2 === 0 ? 28.0 : -28.0);
       }
       gimbalGroup.rotation.z = frame.laserSweepAngleRad;
-      laserFanCone.visible = curLaserFan > 0.08;
-      laserScanRing.visible = curLaserFan > 0.08;
-      laserFanMat.opacity = 0.08 + curLaserFan * 0.34;
-      laserSweepRingMat.opacity = 0.14 + curLaserFan * 0.68;
+      const beamOn = curLaserFan > 0.08;
+      laserFanCone.visible = beamOn;
+      irPlumeCone.visible = beamOn;
+      laserScanRing.visible = beamOn;
+      irReticleRing.visible = beamOn;
+
+      laserFanMat.opacity = 0.08 + curLaserFan * 0.3;
+      irPlumeBeamMat.opacity =
+        (0.09 + curIrSpec * 0.34) * (0.85 + 0.15 * Math.sin(elapsedSec * 7.5));
+      laserSweepRingMat.opacity = 0.16 + curLaserFan * 0.62;
+      irReticleRingMat.opacity = 0.18 + curIrSpec * 0.7;
+      const irPulse = 0.86 + Math.sin(elapsedSec * 5.4) * 0.16;
+      irReticleRing.scale.set(0.96 * irPulse, 0.46 * irPulse, 1.0);
+
       droneStrobeMat.color.set(
         frame.phase === "drone_audit"
-          ? "#22d3ee"
+          ? Math.sin(elapsedSec * 9.0) > 0
+            ? "#22d3ee"
+            : "#f59e0b"
           : frame.phase === "cbam_verified"
             ? "#eab308"
             : "#34d399"
       );
 
-      // 4. Update 3D Offshore ESG Verification Engineer Natural Animation
-      upperBodyGroup.position.y = 0.82 + frame.engineerBreathOffset;
-      headGroup.rotation.y = curHeadYaw;
-      headGroup.rotation.x = -curHeadPitch;
-      rightArmGroup.rotation.x = -0.15 - curRightArm * 1.05;
-      rightArmGroup.rotation.z = 0.22 + curRightArm * 0.28;
-      rightForeGroup.rotation.x = -0.22 - curRightArm * 0.32;
-      tabletScreenMat.emissiveIntensity = (isDaylight ? 0.68 : 0.95) * frame.engineerTabletGlow;
-      standScreenMat.emissiveIntensity = (isDaylight ? 0.72 : 1.05) * (0.85 + curHalo * 0.35);
+      // 5. Update Rotterdam CBAM Telemetry Totem & CBAM Verified Emerald-Gold Halos
+      totemScreenMat.emissiveIntensity =
+        (isDaylight ? 0.74 : 1.08) * (0.78 + frame.totemGlowIntensity * 0.32);
 
-      // 5. Update CBAM Verified Emerald-Gold Halos (Terminal + Telemetry Stand)
       const haloVisible = curHalo > 0.12;
       terminalHaloGroup.visible = haloVisible;
-      standHaloGroup.visible = haloVisible;
+      totemHaloGroup.visible = haloVisible;
+
       const haloScale = 0.55 + curHalo * 0.58;
       terminalHaloGroup.scale.setScalar(haloScale);
       terminalHaloGroup.position.y = 6.35 + curHalo * 0.42 + Math.sin(elapsedSec * 2.2) * 0.12;
@@ -1481,15 +1652,14 @@ export function createLivingNorthSeaActors(
       termHaloGold.rotation.z = -elapsedSec * 0.95;
       termHaloCore.rotation.y = elapsedSec * 1.35;
 
-      standHaloGroup.scale.setScalar(0.55 + curHalo * 0.52);
-      standHaloGroup.position.y = 2.65 + curHalo * 0.24 + Math.sin(elapsedSec * 2.4 + 0.8) * 0.06;
-      standHaloOuter.rotation.z = -elapsedSec * 0.85;
-      standHaloInner.rotation.z = elapsedSec * 1.1;
-      standSealDiamond.rotation.y = elapsedSec * 1.4;
+      totemHaloGroup.scale.setScalar(0.62 + curHalo * 0.56);
+      totemHaloGroup.position.y = 3.58 + curHalo * 0.24 + Math.sin(elapsedSec * 2.4 + 0.8) * 0.06;
+      totemHaloOuter.rotation.z = -elapsedSec * 0.85;
+      totemHaloInner.rotation.z = elapsedSec * 1.1;
+      totemSealDiamond.rotation.y = elapsedSec * 1.4;
 
       emeraldHaloMat.opacity = 0.15 + curHalo * 0.82;
       goldHaloMat.opacity = 0.15 + curHalo * 0.82;
-      skinMat.emissiveIntensity = isDaylight ? 0.16 : 0.3;
     },
     dispose() {
       for (const g of geometries) g.dispose();

@@ -251,10 +251,12 @@ describe("Wave 19F Bundle, Preload Hygiene & Zero-Lag Hardening", () => {
   });
 });
 
-describe("Wave 19F 4-Stop Guided Cinematic Camera Tour", () => {
-  it("provides 4 bespoke bilingual stops linked to all 4 Living World choreography phases", () => {
+describe("Wave 19F + Wave 21B 4-Stop Guided Cinematic Camera Tour", () => {
+  it("provides 4 bespoke bilingual stops linked to all 4 Living World choreography phases with Shore-Power Pier Stop 01", () => {
     expect(NORTH_SEA_TOUR_STOPS).toHaveLength(4);
     expect(NORTH_SEA_TOUR_STOPS.map((s) => s.stepNumber)).toEqual(["01", "02", "03", "04"]);
+    expect(NORTH_SEA_TOUR_STOPS[0].id).toBe("shore_power_pier");
+    expect(NORTH_SEA_TOUR_STOPS[0].labelEn).toBe("Shore-Power Bunkering Arm & CBAM Telemetry Pier");
     expect(new Set(NORTH_SEA_TOUR_STOPS.map((s) => s.linkedPhase)).size).toBe(4);
     for (const stop of NORTH_SEA_TOUR_STOPS) {
       expect(stop.labelEn.length).toBeGreaterThan(8);
@@ -263,6 +265,8 @@ describe("Wave 19F 4-Stop Guided Cinematic Camera Tour", () => {
       expect(stop.dwellSec).toBeGreaterThan(2.0);
       expect(EMOJI_AND_DINGBAT_RE.test(stop.labelEn)).toBe(false);
       expect(EMOJI_AND_DINGBAT_RE.test(stop.labelVi)).toBe(false);
+      expect(stop.labelEn.toLowerCase()).not.toContain("auditor");
+      expect(stop.labelVi.toLowerCase()).not.toContain("kỹ sư");
     }
   });
 

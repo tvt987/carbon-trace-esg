@@ -35,6 +35,11 @@ export interface NorthSeaChoreographyFrame {
   injectionActive: number;
   pulseFlowSpeed: number;
   wellheadPressureBar: number;
+  shoreArmEngage: number;
+  shoreArmSlewOffsetRad: number;
+  shoreEnergyFlowSpeed: number;
+  shorePowerMw: number;
+  totemGlowIntensity: number;
   droneX: number;
   droneY: number;
   droneZ: number;
@@ -42,12 +47,8 @@ export interface NorthSeaChoreographyFrame {
   dronePitchRad: number;
   droneRollRad: number;
   laserFanIntensity: number;
+  irSpectrometerIntensity: number;
   laserSweepAngleRad: number;
-  engineerHeadYawRad: number;
-  engineerHeadPitchRad: number;
-  engineerRightArmRaise: number;
-  engineerTabletGlow: number;
-  engineerBreathOffset: number;
   cbamHaloIntensity: number;
   turbineBoostFactor: number;
 }
@@ -57,27 +58,27 @@ export const NORTH_SEA_ACTIVITY_PHASES: readonly NorthSeaPhaseSpec[] = [
     id: "co2_tanker",
     stepNumber: "01",
     labelEn: "CO2 Tanker",
-    labelVi: "Tàu Vận Chuyển CO2",
-    telemetryEn: "MV NORTHERN LIGHTS // APPROACH 11.4 KT",
-    telemetryVi: "TÀU MV NORTHERN LIGHTS // TIẾP CẬN 11.4 KT",
+    labelVi: "Tàu CO2 & Bến Điện",
+    telemetryEn: "MV NORTHERN LIGHTS // BERTHING 11.4 KT · SHORE-ARM STANDBY",
+    telemetryVi: "MV NORTHERN LIGHTS // CẬP BẾN 11.4 KT · TAY ĐIỆN BỜ SẴN SÀNG",
     accentHex: "#38bdf8"
   },
   {
     id: "subsea_inject",
     stepNumber: "02",
     labelEn: "Subsea Inject",
-    labelVi: "Bơm Lưu Trữ Dưới Đáy Biển",
-    telemetryEn: "WELLHEAD 148 BAR // 1.82 MtCO2/YR SEQUESTERING",
-    telemetryVi: "GIẾNG BƠM 148 BAR // LƯU TRỮ 1.82 MtCO2/NĂM",
+    labelVi: "Bơm CO2 & Điện Bờ",
+    telemetryEn: "COLD-IRONING 4.8 MW // WELLHEAD 148 BAR · 1.82 MtCO2/YR",
+    telemetryVi: "ĐIỆN BỜ 4.8 MW // GIẾNG BƠM 148 BAR · 1.82 MtCO2/NĂM",
     accentHex: "#10b981"
   },
   {
     id: "drone_audit",
     stepNumber: "03",
     labelEn: "Drone Audit",
-    labelVi: "Drone Quét Phát Thải",
-    telemetryEn: "OPTICAL CH4 LIDAR // 0.00 PPM FUGITIVE LEAK",
-    telemetryVi: "LIDAR QUANG HỌC CH4 // 0.00 PPM RÒ RỈ",
+    labelVi: "Drone Quét Phổ IR",
+    telemetryEn: "IR PLUME SNIFFER DRONE // 0.00 PPM FUNNEL & H2-CCS AUDIT",
+    telemetryVi: "DRONE QUÉT PHỔ IR KHÍ THẢI // 0.00 PPM ỐNG KHÓI & H2-CCS",
     accentHex: "#22d3ee"
   },
   {
@@ -85,8 +86,8 @@ export const NORTH_SEA_ACTIVITY_PHASES: readonly NorthSeaPhaseSpec[] = [
     stepNumber: "04",
     labelEn: "CBAM Verified",
     labelVi: "Chứng Nhận CBAM EU",
-    telemetryEn: "EU CBAM REG (EU) 2023/956 // CARBON CREDIT SEALED",
-    telemetryVi: "CHỨNG NHẬN CBAM EU 2023/956 // TÍN CHỈ ĐÃ NIÊM PHONG",
+    telemetryEn: "ROTTERDAM CBAM PIER // COLD-IRONING & CH3OH BUNKERING SEALED",
+    telemetryVi: "CẦU CẢNG CBAM ROTTERDAM // ĐIỆN BỜ & BƠM CH3OH ĐÃ NIÊM PHONG",
     accentHex: "#eab308"
   }
 ] as const;
@@ -184,7 +185,7 @@ function smoothstep01(t: number): number {
 }
 
 /**
- * Evaluates deterministic target actor transforms & intensities for a given phase and time.
+ * Evaluates deterministic target non-human machinery & agent transforms for a given phase and time.
  * All returned values are pure scalars so WebGL consumers allocate zero heap objects per frame.
  */
 export function evaluateNorthSeaChoreography(
@@ -195,7 +196,6 @@ export function evaluateNorthSeaChoreography(
   const heave = Math.sin(elapsedSec * 1.85) * 0.065;
   const roll = Math.sin(elapsedSec * 1.35 + 0.5) * 0.028;
   const pitch = Math.cos(elapsedSec * 1.15) * 0.016;
-  const breath = Math.sin(elapsedSec * 2.15) * 0.018;
 
   // Base moored coordinates beside the offshore CO2 injection manifold at (-4.5, 0, +3.6)
   const dockedX = -6.85;
@@ -220,20 +220,21 @@ export function evaluateNorthSeaChoreography(
       injectionActive: 0.18,
       pulseFlowSpeed: 0.95,
       wellheadPressureBar: 44,
-      droneX: 4.8 + Math.sin(elapsedSec * 0.72) * 2.2,
-      droneY: 10.2 + Math.sin(elapsedSec * 1.45) * 0.35,
-      droneZ: -1.6 + Math.cos(elapsedSec * 0.72) * 1.8,
+      shoreArmEngage: 0.32 + approachProgress * 0.24,
+      shoreArmSlewOffsetRad: Math.sin(elapsedSec * 0.7) * 0.08,
+      shoreEnergyFlowSpeed: 0.9,
+      shorePowerMw: 1.4,
+      totemGlowIntensity: 0.82,
+      droneX: 3.1 + Math.sin(elapsedSec * 0.72) * 2.4,
+      droneY: 8.6 + Math.sin(elapsedSec * 1.45) * 0.3,
+      droneZ: 2.2 + Math.cos(elapsedSec * 0.72) * 1.8,
       droneYawRad: -0.65 + Math.sin(elapsedSec * 0.5) * 0.35,
       dronePitchRad: 0.05,
       droneRollRad: Math.cos(elapsedSec * 0.72) * 0.08,
-      laserFanIntensity: 0.3,
+      laserFanIntensity: 0.48,
+      irSpectrometerIntensity: 0.42,
       laserSweepAngleRad: Math.sin(elapsedSec * 1.9) * 0.32,
-      engineerHeadYawRad: -0.34 + Math.sin(elapsedSec * 0.85) * 0.12,
-      engineerHeadPitchRad: -0.04,
-      engineerRightArmRaise: 0.26 + Math.sin(elapsedSec * 1.4) * 0.06,
-      engineerTabletGlow: 0.82,
-      engineerBreathOffset: breath,
-      cbamHaloIntensity: 0.14,
+      cbamHaloIntensity: 0.18,
       turbineBoostFactor: 1.0
     };
   }
@@ -252,26 +253,27 @@ export function evaluateNorthSeaChoreography(
       injectionActive: 1.0,
       pulseFlowSpeed: 2.65,
       wellheadPressureBar: 148,
-      droneX: -3.6 + Math.sin(elapsedSec * 0.95) * 1.35,
-      droneY: 9.6 + Math.sin(elapsedSec * 1.8) * 0.28,
-      droneZ: 2.6 + Math.cos(elapsedSec * 0.95) * 1.1,
+      shoreArmEngage: 0.96,
+      shoreArmSlewOffsetRad: Math.sin(elapsedSec * 0.6) * 0.025,
+      shoreEnergyFlowSpeed: 2.45,
+      shorePowerMw: 4.8,
+      totemGlowIntensity: 0.96,
+      droneX: -2.4 + Math.sin(elapsedSec * 0.95) * 1.8,
+      droneY: 8.4 + Math.sin(elapsedSec * 1.8) * 0.26,
+      droneZ: 3.8 + Math.cos(elapsedSec * 0.95) * 1.3,
       droneYawRad: -1.15 + Math.sin(elapsedSec * 0.8) * 0.25,
       dronePitchRad: 0.08,
       droneRollRad: Math.cos(elapsedSec * 0.95) * 0.07,
-      laserFanIntensity: 0.42,
-      laserSweepAngleRad: Math.sin(elapsedSec * 2.2) * 0.25,
-      engineerHeadYawRad: 0.26 + Math.sin(elapsedSec * 1.1) * 0.08,
-      engineerHeadPitchRad: -0.08,
-      engineerRightArmRaise: 0.62 + Math.sin(elapsedSec * 2.2) * 0.08,
-      engineerTabletGlow: 0.96,
-      engineerBreathOffset: breath,
-      cbamHaloIntensity: 0.32,
-      turbineBoostFactor: 1.18
+      laserFanIntensity: 0.62,
+      irSpectrometerIntensity: 0.58,
+      laserSweepAngleRad: Math.sin(elapsedSec * 2.2) * 0.28,
+      cbamHaloIntensity: 0.38,
+      turbineBoostFactor: 1.22
     };
   }
 
   if (phase === "drone_audit") {
-    const orbitAng = elapsedSec * 1.05;
+    const orbitAng = elapsedSec * 1.02;
     return {
       phase,
       tankerX: dockedX,
@@ -281,30 +283,31 @@ export function evaluateNorthSeaChoreography(
       tankerRollRad: roll * 0.7,
       tankerPitchRad: pitch * 0.7,
       wakeIntensity: 0.32,
-      cryoArmEngage: 0.75,
-      injectionActive: 0.42,
-      pulseFlowSpeed: 1.4,
+      cryoArmEngage: 0.78,
+      injectionActive: 0.48,
+      pulseFlowSpeed: 1.45,
       wellheadPressureBar: 112,
-      // Swoops prominently across manifold, tanker & offshore corridor with full cyan LiDAR fan
-      droneX: -3.2 + Math.sin(orbitAng) * 5.2,
-      droneY: 8.6 + Math.sin(elapsedSec * 2.1) * 0.35,
-      droneZ: 3.6 + Math.cos(orbitAng) * 2.2,
+      shoreArmEngage: 0.86,
+      shoreArmSlewOffsetRad: Math.sin(elapsedSec * 0.8) * 0.03,
+      shoreEnergyFlowSpeed: 1.75,
+      shorePowerMw: 3.6,
+      totemGlowIntensity: 0.92,
+      // Swoops prominently across freighter funnel, cold-ironing pier & offshore H2-CCS towers
+      droneX: 0.4 + Math.sin(orbitAng) * 5.4,
+      droneY: 7.45 + Math.sin(elapsedSec * 2.1) * 0.32,
+      droneZ: 4.8 + Math.cos(orbitAng) * 2.6,
       droneYawRad: -orbitAng + Math.PI * 0.5,
       dronePitchRad: 0.14,
-      droneRollRad: Math.cos(orbitAng) * 0.16,
+      droneRollRad: Math.cos(orbitAng) * 0.15,
       laserFanIntensity: 1.0,
-      laserSweepAngleRad: Math.sin(elapsedSec * 3.4) * 0.58,
-      engineerHeadYawRad: -0.18 + Math.sin(orbitAng) * 0.24,
-      engineerHeadPitchRad: 0.14,
-      engineerRightArmRaise: 0.52 + Math.sin(elapsedSec * 1.7) * 0.1,
-      engineerTabletGlow: 0.92,
-      engineerBreathOffset: breath,
-      cbamHaloIntensity: 0.24,
+      irSpectrometerIntensity: 1.0,
+      laserSweepAngleRad: Math.sin(elapsedSec * 3.2) * 0.54,
+      cbamHaloIntensity: 0.28,
       turbineBoostFactor: 1.38
     };
   }
 
-  // Phase 4: cbam_verified
+  // Phase 4: cbam_verified — Cold-Ironing Arm fully coupled + CBAM Totem sealed + Sniffer Drone overhead
   return {
     phase,
     tankerX: dockedX,
@@ -314,23 +317,25 @@ export function evaluateNorthSeaChoreography(
     tankerRollRad: roll * 0.65,
     tankerPitchRad: pitch * 0.65,
     wakeIntensity: 0.28,
-    cryoArmEngage: 0.92,
-    injectionActive: 0.55,
-    pulseFlowSpeed: 1.55,
+    cryoArmEngage: 0.94,
+    injectionActive: 0.62,
+    pulseFlowSpeed: 1.65,
     wellheadPressureBar: 136,
-    droneX: 2.6 + Math.sin(elapsedSec * 0.65) * 3.2,
-    droneY: 11.2 + Math.sin(elapsedSec * 1.4) * 0.3,
-    droneZ: 0.4 + Math.cos(elapsedSec * 0.65) * 1.8,
-    droneYawRad: -0.35 + Math.sin(elapsedSec * 0.6) * 0.25,
-    dronePitchRad: 0.03,
-    droneRollRad: Math.cos(elapsedSec * 0.65) * 0.06,
-    laserFanIntensity: 0.48,
-    laserSweepAngleRad: Math.sin(elapsedSec * 1.6) * 0.22,
-    engineerHeadYawRad: 0.04 + Math.sin(elapsedSec * 0.9) * 0.07,
-    engineerHeadPitchRad: 0.04,
-    engineerRightArmRaise: 0.94 + Math.sin(elapsedSec * 2.4) * 0.05,
-    engineerTabletGlow: 1.0,
-    engineerBreathOffset: breath,
+    shoreArmEngage: 1.0,
+    shoreArmSlewOffsetRad: Math.sin(elapsedSec * 0.55) * 0.015,
+    shoreEnergyFlowSpeed: 2.6,
+    shorePowerMw: 4.8,
+    totemGlowIntensity: 1.0,
+    // Hovering cleanly in Tour Stop 01 hero frame below HUD ribbon, scanning vessel & pier
+    droneX: 2.45 + Math.sin(elapsedSec * 0.72) * 0.75,
+    droneY: 6.18 + Math.sin(elapsedSec * 1.65) * 0.18,
+    droneZ: 4.55 + Math.cos(elapsedSec * 0.72) * 0.45,
+    droneYawRad: -0.48 + Math.sin(elapsedSec * 0.6) * 0.2,
+    dronePitchRad: 0.06,
+    droneRollRad: Math.cos(elapsedSec * 0.72) * 0.06,
+    laserFanIntensity: 0.82,
+    irSpectrometerIntensity: 0.88,
+    laserSweepAngleRad: Math.sin(elapsedSec * 1.9) * 0.22,
     cbamHaloIntensity: 1.0,
     turbineBoostFactor: 1.45
   };

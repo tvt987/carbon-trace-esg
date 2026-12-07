@@ -1251,6 +1251,22 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     shipFunnel.position.set(0, 2.75, 3.25);
     shipGroup.add(shipFunnel);
 
+    // Starboard 11kV Cold-Ironing & Green-Methanol Bunkering Receptacle Socket
+    const shipShoreSocket = tagPickable(
+      new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.72), darkSteelMat),
+      "panamax_vessel"
+    );
+    shipShoreSocket.position.set(1.04, 1.28, 0.4);
+    shipGroup.add(shipShoreSocket);
+
+    const shipShoreCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.045, 8, 18),
+      emeraldRingMat
+    );
+    shipShoreCollar.rotation.x = Math.PI / 2;
+    shipShoreCollar.position.set(1.16, 1.44, 0.4);
+    shipGroup.add(shipShoreCollar);
+
     // -------------------------------------------------------------------------
     // 7. EU ROTTERDAM CBAM CUSTOMS ARCHWAY & 4-LEAF W3C DPP MERKLE CRYSTAL SEAL
     // -------------------------------------------------------------------------
@@ -1358,7 +1374,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     }
 
     // -------------------------------------------------------------------------
-    // 8. WAVE 18 LIVING WORLD ACTORS (Offshore Engineer, CO2 Tanker, Subsea Wellhead, Drone)
+    // 8. WAVE 21B LIVING WORLD ACTORS (Shore-Power Cold-Ironing Arm, CO2 Tanker, Subsea Wellhead, Sniffer Drone)
     // -------------------------------------------------------------------------
     const livingActors = createLivingNorthSeaActors(isSwiftShader);
     scene.add(livingActors.root);
@@ -1540,6 +1556,10 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           1.42
         );
         renderer.shadowMap.needsUpdate = true;
+        return;
+      }
+      if (ev.target !== canvas) {
+        setHoveredZone((prev) => (prev === null ? null : null));
         return;
       }
       const zone = resolveHitZone(ev.clientX, ev.clientY);
@@ -1859,15 +1879,16 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       }
       wtBladeInst.instanceMatrix.needsUpdate = true;
 
-      // Update sculpted 3D Living World actors (Engineer, CO2 Tanker, Subsea Wellhead, Drone)
-      livingActors.update(choreo, animDt, elapsedSec, st.lightingMode === "noon_daylight");
-
-      // Panamax Bulk Carrier gentle heave + Admiralty Kelvin Wake
+      // Panamax Bulk Carrier berth-moored heave + Admiralty Kelvin Wake
+      const surgeAmp = 1.15 * (1 - choreo.shoreArmEngage * 0.86);
       const shipZ =
-        6.2 + Math.sin(elapsedSec * (0.28 + st.result.vesselSpeedKnots * 0.015)) * 1.15;
+        6.2 + Math.sin(elapsedSec * (0.28 + st.result.vesselSpeedKnots * 0.015)) * surgeAmp;
       shipGroup.position.z = shipZ;
       shipGroup.position.y = Math.sin(elapsedSec * 1.6) * 0.05;
       shipGroup.rotation.z = Math.sin(elapsedSec * 1.2) * 0.015;
+
+      // Update sculpted 3D Living World actors (Shore-Power Cold-Ironing Arm, CO2 Tanker, Subsea Wellhead, Sniffer Drone)
+      livingActors.update(choreo, animDt, elapsedSec, st.lightingMode === "noon_daylight", shipZ);
 
       skyMat.uniforms.uTime.value = elapsedSec;
       waterMat.uniforms.uTime.value = elapsedSec;
