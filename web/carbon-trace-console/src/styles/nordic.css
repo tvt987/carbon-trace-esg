@@ -289,14 +289,14 @@ select {
 /* Rule 11 Strict: Semi-Opaque Architectural HUD Overlays (ZERO backdrop-filter!) */
 .stage-hud-top {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: 8px;
+  left: 8px;
+  right: 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -307,19 +307,30 @@ select {
 .stage-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  background: rgba(11, 18, 30, 0.9);
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(11, 18, 30, 0.92);
   border: 1px solid #334e68;
   color: #f1f5f9;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+
+.stage-status-pill.tour-active {
+  border-color: var(--cbam-gold);
+  background: rgba(24, 20, 8, 0.94);
+  color: #fde047;
+}
+
+.stage-status-pill.tour-active .status-led {
+  background: var(--cbam-gold);
 }
 
 .status-led {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--emerald-bright);
   flex-shrink: 0;
@@ -329,16 +340,19 @@ select {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .stage-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid #334e68;
-  background: rgba(13, 21, 32, 0.9);
+  background: rgba(13, 21, 32, 0.92);
   color: #e2e8f0;
-  padding: 5px 9px;
+  padding: 4px 7px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -361,10 +375,25 @@ select {
   color: #0f172a;
 }
 
+.stage-btn-icon {
+  width: 11px;
+  height: 11px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.stage-tour-btn {
+  border-color: #4b6584;
+}
+
+.stage-sound-btn {
+  border-color: #365570;
+}
+
 .stage-zoom-pair {
   display: inline-flex;
   border: 1px solid #334e68;
-  background: rgba(13, 21, 32, 0.9);
+  background: rgba(13, 21, 32, 0.92);
 }
 
 .stage-icon-btn {
@@ -372,8 +401,8 @@ select {
   border-right: 1px solid #334e68;
   background: transparent;
   color: #cbd5e1;
-  padding: 5px 7px;
-  font-size: 10px;
+  padding: 4px 6px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -391,11 +420,11 @@ select {
 .stage-fps-pill {
   display: inline-flex;
   align-items: center;
-  padding: 5px 9px;
+  padding: 4px 8px;
   background: rgba(6, 44, 36, 0.92);
   border: 1px solid #10b981;
   color: #6ee7b7;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -403,6 +432,75 @@ select {
 .stage-fps-pill.paused {
   background: rgba(46, 25, 9, 0.92);
   border-color: #ea580c;
+  color: #fdba74;
+}
+
+.stage-tour-ribbon {
+  position: absolute;
+  top: 40px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(11, 18, 30, 0.94);
+  border: 1px solid var(--cbam-gold);
+  color: #f8fafc;
+  font-size: 9.5px;
+  font-weight: 700;
+  pointer-events: auto;
+}
+
+.tour-stop-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tour-stop-chip {
+  border: 1px solid #3a526e;
+  background: #132234;
+  color: #cbd5e1;
+  padding: 2px 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-stop-chip:hover {
+  border-color: #eab308;
+  color: #fef08a;
+}
+
+.tour-stop-chip.active {
+  background: var(--cbam-gold);
+  border-color: var(--cbam-gold);
+  color: #0f172a;
+}
+
+.tour-stop-caption {
+  color: #fef08a;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.tour-exit-btn {
+  border: 1px solid #64748b;
+  background: #1b2d42;
+  color: #e2e8f0;
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-exit-btn:hover {
+  border-color: #ea580c;
+  background: #2e1909;
   color: #fdba74;
 }
 
@@ -1464,14 +1562,34 @@ input[type="range"] {
     pointer-events: auto;
   }
 
-  .northsea-canvas-host {
+  .stage-status-pill {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .stage-tour-ribbon {
+    position: static;
     order: 2;
+    max-width: 100%;
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    padding: 6px 8px;
+  }
+
+  .tour-stop-caption {
+    white-space: normal;
+  }
+
+  .northsea-canvas-host {
+    order: 3;
     height: 310px;
   }
 
   .stage-hud-bottom {
     position: static;
-    order: 3;
+    order: 4;
     padding: 6px 8px;
     background: #0d1520;
     border-top: 1px solid #24374d;

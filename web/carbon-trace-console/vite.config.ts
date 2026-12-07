@@ -8,12 +8,35 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: false,
     chunkSizeWarningLimit: 750,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes("ProjectDocsDrawer") &&
+            !dep.includes("project-docs") &&
+            !dep.includes("workbench-deep") &&
+            !dep.includes("three-postprocessing") &&
+            !dep.includes("postprocessing")
+        );
+      }
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
           const n = id.split("\\").join("/");
-          if (n.includes("node_modules/react") || n.includes("node_modules/scheduler")) {
+          if (
+            n.includes("vite/preload-helper") ||
+            n.includes("node_modules/react") ||
+            n.includes("node_modules/scheduler")
+          ) {
             return "vendor-react";
+          }
+          if (
+            n.includes("node_modules/three/examples/jsm/postprocessing") ||
+            n.includes("node_modules/three/examples/jsm/shaders") ||
+            n.includes("src/graphics/northSeaHighGpuBloom")
+          ) {
+            return "three-postprocessing";
           }
           if (
             n.includes("src/engines/cbamEngine") ||
@@ -28,6 +51,8 @@ export default defineConfig({
             n.includes("node_modules/three") ||
             n.includes("src/graphics/") ||
             n.includes("src/engines/northSeaActivityDirector") ||
+            n.includes("src/engines/northSeaAudioFoley") ||
+            n.includes("src/engines/northSeaGuidedTour") ||
             n.includes("src/utils/clientPerfTelemetryGuard") ||
             n.includes("src/components/NorthSeaDecarbStage3D")
           ) {

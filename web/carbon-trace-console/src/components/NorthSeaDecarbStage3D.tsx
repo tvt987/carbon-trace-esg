@@ -12,12 +12,31 @@ import {
   stepNorthSeaActivity,
   toggleNorthSeaAutoCycle
 } from "../engines/northSeaActivityDirector";
+import {
+  NorthSeaAudioFoleyHandle,
+  NorthSeaFoleyTelemetry,
+  createNorthSeaAudioFoley
+} from "../engines/northSeaAudioFoley";
+import {
+  NORTH_SEA_TOUR_STOPS,
+  NorthSeaCameraPose,
+  NorthSeaTourState,
+  cancelNorthSeaTour,
+  createInitialNorthSeaTourState,
+  evaluateNorthSeaTourPose,
+  getNorthSeaTourStop,
+  jumpToNorthSeaTourStop,
+  startNorthSeaTour,
+  stepNorthSeaTour
+} from "../engines/northSeaGuidedTour";
 import { createLivingNorthSeaActors } from "../graphics/livingNorthSeaActors";
+import type { NorthSeaHighGpuBloomHandle } from "../graphics/northSeaHighGpuBloom";
 import {
   bakeNorthSeaPmremPair,
   createNorthSeaPbrFoundry,
   normalizeWorldBoxUVs
 } from "../graphics/northSeaPbrAndPmrem";
+import { detectNorthSeaRenderProfile } from "../graphics/northSeaRenderProfile";
 import {
   NORTH_SEA_PALETTES,
   NorthSeaLightingMode,
@@ -84,21 +103,6 @@ interface StageMetricsContract {
 declare global {
   interface Window {
     __TVT_STAGE_METRICS__?: StageMetricsContract;
-  }
-}
-
-const SOFTWARE_GPU_RE =
-  /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
-
-function detectIsSwiftShader(gl: WebGLRenderingContext | WebGL2RenderingContext | null): boolean {
-  if (!gl) return true;
-  try {
-    const ext = gl.getExtension("WEBGL_debug_renderer_info");
-    const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    const v = String(ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR));
-    return SOFTWARE_GPU_RE.test(r) || SOFTWARE_GPU_RE.test(v);
-  } catch {
-    return true;
   }
 }
 
@@ -219,9 +223,24 @@ function countSceneGeometry(
   };
 }
 
+// Pre-allocated scratch vectors for zero-allocation hero line-of-sight ray checks
+const _losCenter = new THREE.Vector3(0.0, 3.8, -2.5);
+const _losForward = new THREE.Vector3();
+const _losRight = new THREE.Vector3();
+const _losUp = new THREE.Vector3();
+const _losTargetPt = new THREE.Vector3();
+const _losDir = new THREE.Vector3();
+const _losOffsets: readonly THREE.Vector3[] = [
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3()
+];
+
 /**
  * Rule 13 5-Ray Hero Frustum Stencil Check around declared hero focal sphere.
- * Skips transparent/additive vapor overlays (opacity < 0.5).
+ * Skips transparent/additive vapor overlays (opacity < 0.5). Zero per-call allocations.
  */
 function evaluateHeroLineOfSight(
   scene: THREE.Scene,
@@ -230,25 +249,22 @@ function evaluateHeroLineOfSight(
 ): { ratio: number; clear: boolean } {
   scene.updateMatrixWorld();
   camera.updateMatrixWorld();
-  const center = new THREE.Vector3(0.0, 3.8, -2.5);
   const radius = 8.0;
-  const forward = center.clone().sub(camera.position).normalize();
-  const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
-  const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+  _losForward.copy(_losCenter).sub(camera.position).normalize();
+  _losRight.crossVectors(_losForward, camera.up).normalize();
+  _losUp.crossVectors(_losRight, _losForward).normalize();
 
-  const offsets = [
-    new THREE.Vector3(0, 0, 0),
-    right.clone().multiplyScalar(0.35 * radius),
-    right.clone().multiplyScalar(-0.35 * radius),
-    up.clone().multiplyScalar(0.35 * radius),
-    up.clone().multiplyScalar(-0.35 * radius)
-  ];
+  _losOffsets[0].set(0, 0, 0);
+  _losOffsets[1].copy(_losRight).multiplyScalar(0.35 * radius);
+  _losOffsets[2].copy(_losRight).multiplyScalar(-0.35 * radius);
+  _losOffsets[3].copy(_losUp).multiplyScalar(0.35 * radius);
+  _losOffsets[4].copy(_losUp).multiplyScalar(-0.35 * radius);
 
   let clearHits = 0;
-  for (const off of offsets) {
-    const targetPt = center.clone().add(off);
-    const dir = targetPt.clone().sub(camera.position).normalize();
-    raycaster.set(camera.position, dir);
+  for (let i = 0; i < _losOffsets.length; i++) {
+    _losTargetPt.copy(_losCenter).add(_losOffsets[i]);
+    _losDir.copy(_losTargetPt).sub(camera.position).normalize();
+    raycaster.set(camera.position, _losDir);
     const hits = raycaster.intersectObjects(scene.children, true);
     let blockedByOccluder = false;
     for (const h of hits) {
@@ -257,7 +273,10 @@ function evaluateHeroLineOfSight(
       const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
       if (mat && mat.transparent && mat.opacity < 0.5) continue;
       if (mesh.userData?.isSkyDome) continue;
-      if (mesh.userData?.isOccluderWall === true && h.distance < camera.position.distanceTo(targetPt) * 0.85) {
+      if (
+        mesh.userData?.isOccluderWall === true &&
+        h.distance < camera.position.distanceTo(_losTargetPt) * 0.85
+      ) {
         blockedByOccluder = true;
       }
       break;
@@ -296,16 +315,91 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
   );
   const activityRef = useRef<NorthSeaActivityState>(activityState);
 
-  const handleSelectActivityPhase = (phaseId: NorthSeaActivityPhaseId): void => {
+  const [tourState, setTourState] = useState<NorthSeaTourState>(() =>
+    createInitialNorthSeaTourState()
+  );
+  const tourRef = useRef<NorthSeaTourState>(tourState);
+
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const audioFoleyRef = useRef<NorthSeaAudioFoleyHandle | null>(null);
+  const externalPauseStateRef = useRef<boolean>(false);
+
+  const syncActivityPhase = (phaseId: NorthSeaActivityPhaseId, triggerAudio: boolean): void => {
     const next = selectNorthSeaPhase(activityRef.current, phaseId);
     activityRef.current = next;
     setActivityState(next);
+    if (triggerAudio) {
+      audioFoleyRef.current?.triggerPhaseChime(phaseId);
+    }
+  };
+
+  const handleSelectActivityPhase = (phaseId: NorthSeaActivityPhaseId): void => {
+    syncActivityPhase(phaseId, true);
   };
 
   const handleToggleAutoCycle = (): void => {
     const next = toggleNorthSeaAutoCycle(activityRef.current);
     activityRef.current = next;
     setActivityState(next);
+  };
+
+  const cancelTourIfActive = (): void => {
+    if (!tourRef.current.active) return;
+    const next = cancelNorthSeaTour(tourRef.current);
+    tourRef.current = next;
+    setTourState(next);
+  };
+
+  const getCurrentCameraPose = (): NorthSeaCameraPose => {
+    const orb = orbitRef.current;
+    return {
+      theta: orb.theta,
+      phi: orb.phi,
+      radius: orb.radius,
+      targetX: orb.lookAt.x,
+      targetY: orb.lookAt.y,
+      targetZ: orb.lookAt.z
+    };
+  };
+
+  const handleToggleTour = (): void => {
+    if (tourRef.current.active) {
+      cancelTourIfActive();
+      return;
+    }
+    if (liveStateRef.current.isPaused) {
+      onTogglePause();
+    }
+    const next = startNorthSeaTour(getCurrentCameraPose(), 0);
+    tourRef.current = next;
+    setTourState(next);
+    const firstStop = getNorthSeaTourStop(0);
+    syncActivityPhase(firstStop.linkedPhase, false);
+    audioFoleyRef.current?.triggerTourStopCue(0);
+    orbitRef.current.invalidateShadows();
+  };
+
+  const handleSelectTourStop = (stopIndex: number): void => {
+    if (liveStateRef.current.isPaused) {
+      onTogglePause();
+    }
+    const next = jumpToNorthSeaTourStop(tourRef.current, stopIndex, getCurrentCameraPose());
+    tourRef.current = next;
+    setTourState(next);
+    const stop = getNorthSeaTourStop(next.stopIndex);
+    syncActivityPhase(stop.linkedPhase, false);
+    audioFoleyRef.current?.triggerTourStopCue(next.stopIndex);
+    orbitRef.current.invalidateShadows();
+  };
+
+  const handleToggleSound = (): void => {
+    if (!audioFoleyRef.current) {
+      audioFoleyRef.current = createNorthSeaAudioFoley();
+    }
+    const foley = audioFoleyRef.current;
+    foley.setExternalPause(externalPauseStateRef.current || liveStateRef.current.isPaused);
+    const nextOn = foley.toggle();
+    setSoundEnabled(nextOn);
   };
 
   const liveStateRef = useRef({
@@ -347,6 +441,11 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
   });
 
   useEffect(() => {
+    if (tourRef.current.active) {
+      const next = cancelNorthSeaTour(tourRef.current);
+      tourRef.current = next;
+      setTourState(next);
+    }
     const cfg = CAMERA_TARGETS[cameraPreset];
     orbitRef.current.targetTheta = cfg.theta;
     orbitRef.current.targetPhi = cfg.phi;
@@ -354,6 +453,10 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     orbitRef.current.targetLookAt.set(cfg.target[0], cfg.target[1], cfg.target[2]);
     orbitRef.current.invalidateShadows();
   }, [cameraPreset, cameraResetSeq]);
+
+  useEffect(() => {
+    audioFoleyRef.current?.setExternalPause(externalPauseStateRef.current || isPaused);
+  }, [isPaused]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -368,17 +471,19 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     });
 
     const gl = renderer.getContext();
-    const isSwiftShader = detectIsSwiftShader(gl);
-    const renderTier = isSwiftShader ? "balanced-swiftshader" : "high-gpu";
+    const renderProfile = detectNorthSeaRenderProfile(gl);
+    const isSwiftShader = renderProfile.isSwiftShader;
+    const renderTier = renderProfile.renderTier;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = NORTH_SEA_PALETTES.twilight_dawn.exposure;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = !isSwiftShader;
+    renderer.shadowMap.type =
+      renderProfile.shadowMapMode === "basic"
+        ? THREE.BasicShadowMap
+        : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = renderProfile.shadowAutoUpdate;
     renderer.shadowMap.needsUpdate = true;
 
     const canvas = renderer.domElement;
@@ -391,7 +496,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       skipFirstN: 5,
       windowSize: 16,
       domUpdateStride: 1,
-      tierLabel: isSwiftShader ? "SW" : "GPU"
+      tierLabel: renderTier === "balanced-swiftshader" ? "SW" : "GPU"
     });
     if (fpsPillTextRef.current) {
       perfGuard.bindElement(fpsPillTextRef.current);
@@ -411,8 +516,8 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     const sunKey = new THREE.DirectionalLight("#cbdcf0", 1.75);
     sunKey.position.set(-24, 22, -20);
     sunKey.castShadow = true;
-    const shadowRes = isSwiftShader ? 512 : 2048;
-    sunKey.shadow.mapSize.set(shadowRes, shadowRes);
+    // Wave 19F Zero-Lag Clamp: <= 1024 on discrete GPU, 512 BasicShadowMap on SwiftShader/integrated
+    sunKey.shadow.mapSize.set(renderProfile.shadowMapSize, renderProfile.shadowMapSize);
     sunKey.shadow.camera.near = 4;
     sunKey.shadow.camera.far = 85;
     sunKey.shadow.camera.left = -30;
@@ -530,11 +635,19 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     // -------------------------------------------------------------------------
     // 1. Sky Dome, Analytic Rotterdam Basin Water & Distant Coastal Dunes
     // -------------------------------------------------------------------------
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(135, 32, 20), skyMat);
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(135, renderProfile.skySegW, renderProfile.skySegH),
+      skyMat
+    );
     skyDome.userData.isSkyDome = true;
     scene.add(skyDome);
 
-    const waterGeo = new THREE.PlaneGeometry(148, 118, 72, 56);
+    const waterGeo = new THREE.PlaneGeometry(
+      148,
+      118,
+      renderProfile.waterSegX,
+      renderProfile.waterSegY
+    );
     waterGeo.rotateX(-Math.PI / 2);
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.position.set(0, 0, -8);
@@ -1296,8 +1409,10 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     syncLightingMode(liveStateRef.current.lightingMode);
 
     // -------------------------------------------------------------------------
-    // Dirty-Guarded Resize & Pointer / Raycaster / Modifier-Gated Wheel Controls
+    // Dirty-Guarded Resize, Lazy Discrete-GPU Bloom & Pointer / Wheel Controls
     // -------------------------------------------------------------------------
+    let isDisposed = false;
+    let highGpuBloom: NorthSeaHighGpuBloomHandle | null = null;
     let lastW = 0;
     let lastH = 0;
     let lastDpr = 0;
@@ -1305,7 +1420,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       const rect = host.getBoundingClientRect();
       const w = Math.max(1, Math.floor(rect.width || host.clientWidth || 960));
       const h = Math.max(1, Math.floor(rect.height || host.clientHeight || 580));
-      const dpr = isSwiftShader ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, renderProfile.maxPixelRatio);
       if (w === lastW && h === lastH && dpr === lastDpr) return;
       lastW = w;
       lastH = h;
@@ -1314,18 +1429,44 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      highGpuBloom?.setSize(w, h, dpr);
       renderer.shadowMap.needsUpdate = true;
     };
     resizeStage();
+
+    // Wave 19F: Lazy dynamic import() for HDR Bloom strictly on discrete high-GPU only
+    // Completely bypassed (0 B fetched) on SwiftShader and integrated GPUs (balanced-swiftshader)
+    if (renderProfile.enableLazyBloom) {
+      void import("../graphics/northSeaHighGpuBloom")
+        .then(({ createNorthSeaHighGpuBloom }) => {
+          if (isDisposed) return;
+          highGpuBloom = createNorthSeaHighGpuBloom(
+            renderer,
+            scene,
+            camera,
+            lastW || host.clientWidth || 960,
+            lastH || host.clientHeight || 580,
+            lastDpr || 1
+          );
+        })
+        .catch(() => {
+          highGpuBloom = null;
+        });
+    }
 
     orbitRef.current.invalidateShadows = () => {
       renderer.shadowMap.needsUpdate = true;
     };
 
     zoomDeltaRef.current = (deltaRadius: number) => {
+      if (tourRef.current.active) {
+        const next = cancelNorthSeaTour(tourRef.current);
+        tourRef.current = next;
+        setTourState(next);
+      }
       orbitRef.current.targetRadius = THREE.MathUtils.clamp(
         orbitRef.current.targetRadius + deltaRadius,
-        11.0,
+        8.5,
         42.0
       );
       renderer.shadowMap.needsUpdate = true;
@@ -1387,6 +1528,11 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         dragMovedPx += Math.hypot(dx, dy);
         downX = ev.clientX;
         downY = ev.clientY;
+        if (dragMovedPx >= 4 && tourRef.current.active) {
+          const next = cancelNorthSeaTour(tourRef.current);
+          tourRef.current = next;
+          setTourState(next);
+        }
         orbitRef.current.targetTheta -= dx * 0.0055;
         orbitRef.current.targetPhi = THREE.MathUtils.clamp(
           orbitRef.current.targetPhi - dy * 0.0045,
@@ -1409,6 +1555,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           const next = selectNorthSeaPhase(activityRef.current, actorPhase);
           activityRef.current = next;
           setActivityState(next);
+          audioFoleyRef.current?.triggerPhaseChime(actorPhase);
           renderer.shadowMap.needsUpdate = true;
         } else {
           const zone = resolveHitZone(ev.clientX, ev.clientY);
@@ -1427,10 +1574,15 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         return;
       }
       ev.preventDefault();
+      if (tourRef.current.active) {
+        const next = cancelNorthSeaTour(tourRef.current);
+        tourRef.current = next;
+        setTourState(next);
+      }
       const step = ev.deltaY > 0 ? 1.8 : -1.8;
       orbitRef.current.targetRadius = THREE.MathUtils.clamp(
         orbitRef.current.targetRadius + step,
-        11.0,
+        8.5,
         42.0
       );
       renderer.shadowMap.needsUpdate = true;
@@ -1451,7 +1603,6 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     let pendingFence: WebGLSync | null = null;
     let pendingFenceTimeMs = 0;
 
-    let isDisposed = false;
     let isDocHidden = typeof document !== "undefined" ? document.hidden : false;
     let isInViewport = true;
     let isBgPaused = false;
@@ -1465,10 +1616,28 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       null;
     let cachedLos = { ratio: 1.0, clear: true };
 
+    const syncAudioExternalPause = (): void => {
+      const extPaused = isDocHidden || isBgPaused || !isInViewport;
+      externalPauseStateRef.current = extPaused;
+      audioFoleyRef.current?.setExternalPause(extPaused || liveStateRef.current.isPaused);
+    };
+
     const bladeDummy = new THREE.Object3D();
     const hubOffset = new THREE.Matrix4();
-    const rotZMat = new THREE.Matrix4();
-    const yawMat = new THREE.Matrix4();
+    const tourPoseScratch: NorthSeaCameraPose = {
+      theta: CAMERA_TARGETS.coastal_overview.theta,
+      phi: CAMERA_TARGETS.coastal_overview.phi,
+      radius: CAMERA_TARGETS.coastal_overview.radius,
+      targetX: CAMERA_TARGETS.coastal_overview.target[0],
+      targetY: CAMERA_TARGETS.coastal_overview.target[1],
+      targetZ: CAMERA_TARGETS.coastal_overview.target[2]
+    };
+    const foleyTelemetryScratch: NorthSeaFoleyTelemetry = {
+      vesselSpeedKnots: 20,
+      renewablePpaPct: 10,
+      turbineBoostFactor: 1.0,
+      phase: "co2_tanker"
+    };
 
     const publishLiveMetrics = (disposedFlag: boolean): void => {
       const snap = perfGuard.getSnapshot();
@@ -1500,8 +1669,14 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       if (rafId !== null || paceTimerId !== null) return;
 
       const snap = perfGuard.getSnapshot();
-      // Zero-delay rAF warmup until sampleCount >= 2, then 140ms paced yield on SwiftShader (Rule 9 + Rule 11)
-      const delayMs = isSwiftShader ? (snap.sampleCount < 2 ? 0 : 140) : 0;
+      // Zero-delay rAF warmup until sampleCount >= 2, then paced yield on SwiftShader (Rule 9 + Rule 11)
+      const delayMs = isSwiftShader
+        ? snap.sampleCount < 2
+          ? 0
+          : tourRef.current.active
+            ? 45
+            : 140
+        : 0;
       if (delayMs > 0) {
         paceTimerId = setTimeout(() => {
           paceTimerId = null;
@@ -1553,19 +1728,54 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         renderer.shadowMap.needsUpdate = true;
       }
 
-      // Smooth exponential camera damping
+      // Camera Control: 4-Stop C2 Guided Cinematic Tour OR Exponential Manual Orbit Damping
       const orb = orbitRef.current;
-      const damp = 1 - Math.exp(-6.5 * Math.max(dt, 0.016));
-      const camMoved =
-        Math.abs(orb.theta - orb.targetTheta) > 1e-3 ||
-        Math.abs(orb.phi - orb.targetPhi) > 1e-3 ||
-        Math.abs(orb.radius - orb.targetRadius) > 1e-2 ||
-        orb.lookAt.distanceToSquared(orb.targetLookAt) > 1e-4;
+      let camMoved = false;
+      if (tourRef.current.active) {
+        const prevStopIdx = tourRef.current.stopIndex;
+        let nextTour = tourRef.current;
+        if (!st.isPaused) {
+          // Frame-rate-independent substepping (<= 0.05s per step) keeps wall-clock tour glide identical on 60 FPS GPU & SwiftShader
+          let remTourDt = Math.min(Math.max(rawDt, 0), 0.25);
+          while (remTourDt > 1e-4) {
+            const subDt = Math.min(0.05, remTourDt);
+            nextTour = stepNorthSeaTour(nextTour, subDt);
+            remTourDt -= subDt;
+          }
+        }
+        tourRef.current = nextTour;
+        if (nextTour.stopIndex !== prevStopIdx) {
+          setTourState(nextTour);
+          const nextStop = getNorthSeaTourStop(nextTour.stopIndex);
+          const nextPhaseAct = selectNorthSeaPhase(activityRef.current, nextStop.linkedPhase);
+          activityRef.current = nextPhaseAct;
+          setActivityState(nextPhaseAct);
+          audioFoleyRef.current?.triggerTourStopCue(nextTour.stopIndex);
+          audioFoleyRef.current?.triggerPhaseChime(nextStop.linkedPhase);
+        }
+        evaluateNorthSeaTourPose(nextTour, tourPoseScratch);
+        orb.theta = tourPoseScratch.theta;
+        orb.phi = tourPoseScratch.phi;
+        orb.radius = tourPoseScratch.radius;
+        orb.targetTheta = tourPoseScratch.theta;
+        orb.targetPhi = tourPoseScratch.phi;
+        orb.targetRadius = tourPoseScratch.radius;
+        orb.lookAt.set(tourPoseScratch.targetX, tourPoseScratch.targetY, tourPoseScratch.targetZ);
+        orb.targetLookAt.copy(orb.lookAt);
+        camMoved = true;
+      } else {
+        const damp = 1 - Math.exp(-6.5 * Math.max(dt, 0.016));
+        camMoved =
+          Math.abs(orb.theta - orb.targetTheta) > 1e-3 ||
+          Math.abs(orb.phi - orb.targetPhi) > 1e-3 ||
+          Math.abs(orb.radius - orb.targetRadius) > 1e-2 ||
+          orb.lookAt.distanceToSquared(orb.targetLookAt) > 1e-4;
 
-      orb.theta += (orb.targetTheta - orb.theta) * damp;
-      orb.phi += (orb.targetPhi - orb.phi) * damp;
-      orb.radius += (orb.targetRadius - orb.radius) * damp;
-      orb.lookAt.lerp(orb.targetLookAt, damp);
+        orb.theta += (orb.targetTheta - orb.theta) * damp;
+        orb.phi += (orb.targetPhi - orb.phi) * damp;
+        orb.radius += (orb.targetRadius - orb.radius) * damp;
+        orb.lookAt.lerp(orb.targetLookAt, damp);
+      }
 
       const sinPhi = Math.sin(orb.phi);
       camera.position.set(
@@ -1615,6 +1825,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       activityRef.current = nextAct;
       if (nextAct.activePhase !== prevPhase) {
         setActivityState(nextAct);
+        audioFoleyRef.current?.triggerPhaseChime(nextAct.activePhase);
       }
       const choreo = evaluateNorthSeaChoreography(
         nextAct.activePhase,
@@ -1622,15 +1833,22 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         nextAct.phaseElapsedSec
       );
 
+      // Update Opt-In Procedural Web Audio Foley telemetry (zero allocations, no-op when muted)
+      if (audioFoleyRef.current) {
+        foleyTelemetryScratch.vesselSpeedKnots = st.result.vesselSpeedKnots;
+        foleyTelemetryScratch.renewablePpaPct = st.renewablePpaPct;
+        foleyTelemetryScratch.turbineBoostFactor = choreo.turbineBoostFactor;
+        foleyTelemetryScratch.phase = nextAct.activePhase;
+        audioFoleyRef.current.updateTelemetry(foleyTelemetryScratch);
+      }
+
       // Rotate 15 instanced offshore wind turbine blades proportional to PPA % & choreography
       const rotorSpeed = (0.55 + (st.renewablePpaPct / 100) * 2.15) * choreo.turbineBoostFactor;
       bladeAngle = (bladeAngle + animDt * rotorSpeed) % (Math.PI * 2);
-      yawMat.makeRotationY(-0.22);
       for (let wIdx = 0; wIdx < windPositions.length; wIdx++) {
         const [wx, wz] = windPositions[wIdx];
         for (let b = 0; b < 3; b++) {
           const ang = bladeAngle + wIdx * 0.7 + (b * Math.PI * 2) / 3;
-          rotZMat.makeRotationZ(ang);
           bladeDummy.position.set(wx - 0.24, 12.1, wz + 1.12);
           bladeDummy.rotation.set(0, -0.22, ang);
           bladeDummy.scale.set(1, 1, 1);
@@ -1679,7 +1897,11 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       // Unified Rule 14 CPU-work measurement strictly around renderer.render()
       const t0 = performance.now();
       perfGuard.beginFrame(t0);
-      renderer.render(scene, camera);
+      if (highGpuBloom) {
+        highGpuBloom.render();
+      } else {
+        renderer.render(scene, camera);
+      }
       const recorded = perfGuard.endFrame(performance.now());
 
       if (gl2 && !pendingFence && (recorded || perfGuard.getSnapshot().warmupFramesSkipped >= 3)) {
@@ -1689,7 +1911,11 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
 
       if (recorded) {
         const snap = perfGuard.getSnapshot();
-        if (snap.totalFramesRecorded === 1 || camMoved || snap.totalFramesRecorded % 12 === 0) {
+        if (
+          snap.totalFramesRecorded === 1 ||
+          (!tourRef.current.active && camMoved) ||
+          snap.totalFramesRecorded % 12 === 0
+        ) {
           cachedGeoCounts = countSceneGeometry(scene, renderer);
           cachedLos = evaluateHeroLineOfSight(scene, camera, raycaster);
         }
@@ -1701,6 +1927,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
 
     const onVisibility = (): void => {
       isDocHidden = document.hidden;
+      syncAudioExternalPause();
       if (!isDocHidden && !isBgPaused) {
         lastTickMs = performance.now();
         scheduleNext();
@@ -1711,6 +1938,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     const onBgPause = (ev: Event): void => {
       const customEv = ev as CustomEvent<{ paused?: boolean }>;
       isBgPaused = Boolean(customEv.detail?.paused);
+      syncAudioExternalPause();
       if (!isBgPaused && !isDocHidden && isInViewport) {
         lastTickMs = performance.now();
         scheduleNext();
@@ -1725,6 +1953,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
               const e = entries[0];
               if (!e) return;
               isInViewport = e.isIntersecting;
+              syncAudioExternalPause();
               if (isInViewport && !isDocHidden && !isBgPaused) {
                 lastTickMs = performance.now();
                 scheduleNext();
@@ -1735,6 +1964,7 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         : null;
     io?.observe(host);
 
+    syncAudioExternalPause();
     scheduleNext();
 
     return () => {
@@ -1754,6 +1984,11 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         gl2.deleteSync(pendingFence);
         pendingFence = null;
       }
+
+      audioFoleyRef.current?.dispose();
+      audioFoleyRef.current = null;
+      highGpuBloom?.dispose();
+      highGpuBloom = null;
 
       perfGuard.dispose();
       pmremPair.dispose();
@@ -1824,19 +2059,25 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     };
   })();
 
+  const activeTourStop = getNorthSeaTourStop(tourState.stopIndex);
+
   const modeBadgeText = (() => {
+    if (tourState.active) {
+      const stopShort = locale === "vi" ? activeTourStop.shortLabelVi : activeTourStop.shortLabelEn;
+      return `TOUR ${activeTourStop.stepNumber}/04 // ${stopShort.toUpperCase()}`;
+    }
     const lightStr =
       lightingMode === "twilight_dawn"
         ? locale === "vi"
-          ? "BÌNH MINH BIỂN BẮC"
-          : "TWILIGHT DAWN"
+          ? "BÌNH MINH"
+          : "TWILIGHT"
         : locale === "vi"
-          ? "BAN NGÀY BIỂN BẮC"
-          : "NOON DAYLIGHT";
+          ? "BAN NGÀY"
+          : "DAYLIGHT";
     const cutStr = cutawayEnabled
       ? locale === "vi"
-        ? " · MẶT CẮT LÒ"
-        : " · CUTAWAY ON"
+        ? " · MẶT CẮT"
+        : " · CUTAWAY"
       : "";
     const camStr =
       cameraPreset === "coastal_overview"
@@ -1845,22 +2086,16 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           : "COASTAL"
         : cameraPreset === "smelter_cutaway"
           ? locale === "vi"
-            ? "CẬN CẢNH LÒ"
+            ? "CẬN LÒ"
             : "SMELTER"
           : cameraPreset === "customs_arch"
             ? locale === "vi"
-              ? "HẢI QUAN EU"
+              ? "HẢI QUAN"
               : "CUSTOMS"
             : locale === "vi"
-              ? "ĐIỆN GIÓ H2"
+              ? "GIÓ H2"
               : "H2 WIND";
-    const mrvStr =
-      locale === "vi"
-        ? result.dataReportingMode === "actual"
-          ? "THỰC TẾ"
-          : "MẶC ĐỊNH"
-        : result.dataReportingMode.toUpperCase();
-    return `${lightStr} // ${camStr}${cutStr} · CN ${result.cnCode} (${mrvStr} ${result.defaultMarkupFactor.toFixed(2)}x)`;
+    return `${lightStr} // ${camStr}${cutStr} · CN ${result.cnCode} (${result.defaultMarkupFactor.toFixed(2)}x)`;
   })();
 
   return (
@@ -1872,9 +2107,12 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
         aria-label="3D North Sea Coastal Decarbonization Twin and Rotterdam Maasvlakte CBAM Customs Gate"
       />
 
-      {/* Top HUD Overlay — Semi-Opaque Architectural Fill (Rule 11: ZERO!) */}
+      {/* Top HUD Overlay — Semi-Opaque Architectural Fill (Rule 11: ZERO backdrop-filter!) */}
       <div className="stage-hud-top">
-        <div className="stage-status-pill mono" data-testid="stage-hud-status">
+        <div
+          className={`stage-status-pill mono ${tourState.active ? "tour-active" : ""}`}
+          data-testid="stage-hud-status"
+        >
           <span className="status-led" />
           <span>{modeBadgeText}</span>
         </div>
@@ -1888,10 +2126,10 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
             {lightingMode === "twilight_dawn"
               ? locale === "vi"
                 ? "Ban Ngày"
-                : "Noon Daylight"
+                : "Daylight"
               : locale === "vi"
                 ? "Bình Minh"
-                : "Twilight Dawn"}
+                : "Dawn"}
           </button>
 
           <button
@@ -1899,31 +2137,97 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
             className={`stage-tool-btn ${cutawayEnabled ? "active-amber" : ""}`}
             onClick={onToggleCutaway}
           >
-            {locale === "vi" ? "Mặt Cắt Lò" : "Smelter Cutaway"}
+            {locale === "vi" ? "Mặt Cắt" : "Cutaway"}
           </button>
 
           <button
             type="button"
-            className={`stage-tool-btn ${cameraPreset === "customs_arch" ? "active" : ""}`}
-            onClick={() =>
+            className={`stage-tool-btn ${!tourState.active && cameraPreset === "customs_arch" ? "active" : ""}`}
+            onClick={() => {
+              cancelTourIfActive();
               onSelectCameraPreset(
                 cameraPreset === "customs_arch" ? "coastal_overview" : "customs_arch"
-              )
-            }
+              );
+            }}
           >
-            {locale === "vi" ? "Cổng Hải Quan" : "Customs Gate"}
+            {locale === "vi" ? "Hải Quan" : "Customs"}
           </button>
 
           <button
             type="button"
-            className={`stage-tool-btn ${cameraPreset === "green_h2_wind" ? "active" : ""}`}
-            onClick={() =>
+            className={`stage-tool-btn ${!tourState.active && cameraPreset === "green_h2_wind" ? "active" : ""}`}
+            onClick={() => {
+              cancelTourIfActive();
               onSelectCameraPreset(
                 cameraPreset === "green_h2_wind" ? "coastal_overview" : "green_h2_wind"
-              )
-            }
+              );
+            }}
           >
-            {locale === "vi" ? "Điện Gió H2" : "H2 Wind"}
+            {locale === "vi" ? "Gió H2" : "H2 Wind"}
+          </button>
+
+          <button
+            type="button"
+            className={`stage-tool-btn stage-tour-btn ${tourState.active ? "active-amber" : ""}`}
+            data-testid="stage-tour-btn"
+            aria-pressed={tourState.active}
+            title={
+              locale === "vi"
+                ? "Bật / Tắt Tour Camera 4 Điểm Điện Ảnh (kéo chuột để dừng)"
+                : "Start / Stop 4-Stop Guided Cinematic Camera Tour (drag to cancel)"
+            }
+            onClick={handleToggleTour}
+          >
+            <svg className="stage-btn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M6.4 5.4L11 8L6.4 10.6V5.4Z" fill="currentColor" />
+            </svg>
+            <span>
+              {tourState.active
+                ? `Tour ${tourState.stopIndex + 1}/4`
+                : locale === "vi"
+                  ? "Tour 3D"
+                  : "Tour"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`stage-tool-btn stage-sound-btn ${soundEnabled ? "active" : ""}`}
+            data-testid="stage-sound-btn"
+            aria-pressed={soundEnabled}
+            title={
+              locale === "vi"
+                ? "Bật / Tắt Âm Thanh Biển Bắc Web Audio (Tắt mặc định)"
+                : "Toggle Procedural Web Audio North Sea Port Foley (Muted by default)"
+            }
+            onClick={handleToggleSound}
+          >
+            <svg className="stage-btn-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M2.5 6H5.2L8.5 3.2V12.8L5.2 10H2.5V6Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              {soundEnabled ? (
+                <>
+                  <path d="M10.8 5.6C11.6 6.4 11.6 9.6 10.8 10.4" stroke="currentColor" strokeWidth="1.4" />
+                  <path d="M12.7 3.8C14.1 5.4 14.1 10.6 12.7 12.2" stroke="currentColor" strokeWidth="1.4" />
+                </>
+              ) : (
+                <path d="M10.8 5.8L14 10.2M14 5.8L10.8 10.2" stroke="currentColor" strokeWidth="1.4" />
+              )}
+            </svg>
+            <span>
+              {locale === "vi"
+                ? soundEnabled
+                  ? "Âm Thanh: BẬT"
+                  : "Âm Thanh: TẮT"
+                : soundEnabled
+                  ? "Sound: ON"
+                  : "Sound: OFF"}
+            </span>
           </button>
 
           <div className="stage-zoom-pair" role="group" aria-label="3D Camera Controls">
@@ -1957,7 +2261,10 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
               type="button"
               className="stage-icon-btn mono"
               title={locale === "vi" ? "Đặt lại góc nhìn (R)" : "Reset Camera (R)"}
-              onClick={onResetCamera}
+              onClick={() => {
+                cancelTourIfActive();
+                onResetCamera();
+              }}
             >
               {locale === "vi" ? "GÓC GỐC" : "RESET"}
             </button>
@@ -1968,6 +2275,45 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Active 4-Stop Guided Cinematic Tour Stop Ribbon (Visible only when Tour is running) */}
+      {tourState.active && (
+        <div
+          className="stage-tour-ribbon mono"
+          role="region"
+          data-testid="stage-tour-ribbon"
+          aria-label={locale === "vi" ? "Lộ Trình Tour Camera 3D" : "Guided 4-Stop Camera Tour"}
+        >
+          <div className="tour-stop-pills">
+            {NORTH_SEA_TOUR_STOPS.map((stop, idx) => {
+              const isCurrent = idx === tourState.stopIndex;
+              return (
+                <button
+                  key={stop.id}
+                  type="button"
+                  className={`tour-stop-chip ${isCurrent ? "active" : ""}`}
+                  aria-pressed={isCurrent}
+                  onClick={() => handleSelectTourStop(idx)}
+                >
+                  {stop.stepNumber}
+                </button>
+              );
+            })}
+          </div>
+          <span className="tour-stop-caption">
+            {activeTourStop.stepNumber}{" "}
+            {locale === "vi" ? activeTourStop.labelVi : activeTourStop.labelEn}
+          </span>
+          <button
+            type="button"
+            className="tour-exit-btn"
+            onClick={cancelTourIfActive}
+            aria-label={locale === "vi" ? "Thoát Tour" : "Exit Tour"}
+          >
+            {locale === "vi" ? "THOÁT" : "EXIT"}
+          </button>
+        </div>
+      )}
 
       {/* Hover-Only Dynamic 3D Callout Card (Zero T=0 Pin Clutter, Zero Stale Subtitles!) */}
       {hoverCallout && (

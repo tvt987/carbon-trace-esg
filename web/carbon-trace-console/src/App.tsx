@@ -1,4 +1,12 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState
+} from "react";
 import {
   COMMODITY_CATALOG,
   CommodityFamily,
@@ -262,98 +270,94 @@ export const App: React.FC = () => {
     ]
   );
 
-  const calcResult = useMemo(() => calculateCbam(calcRequest), [calcRequest]);
+  const deferredCalcRequest = useDeferredValue(calcRequest);
+  const deferredImporterEori = useDeferredValue(importerEori);
+  const deferredInstallationId = useDeferredValue(installationId);
+  const deferredVerifierAccreditationId = useDeferredValue(verifierAccreditationId);
+  const deferredBenchmarkFamily = useDeferredValue(benchmarkFamily);
+  const deferredVietnamEtsPriceEur = useDeferredValue(vietnamEtsPriceEur);
+  const deferredQualityFamily = useDeferredValue(qualityFamily);
+  const deferredSecondaryScrapPct = useDeferredValue(secondaryScrapPct);
+  const deferredPcafMix = useDeferredValue(pcafMix);
+
+  const calcResult = useMemo(() => calculateCbam(deferredCalcRequest), [deferredCalcRequest]);
 
   const optimizationDelta = useMemo(
     () =>
       optimizeSupplyChain({
-        commodityId,
-        tonnes,
-        reportingYear,
-        euEtsPriceEur,
+        commodityId: deferredCalcRequest.commodityId,
+        tonnes: deferredCalcRequest.tonnes,
+        reportingYear: deferredCalcRequest.reportingYear,
+        euEtsPriceEur: deferredCalcRequest.euEtsPriceEur,
         currentSpeedKnots: 20,
-        targetSpeedKnots: vesselSpeedKnots,
+        targetSpeedKnots: deferredCalcRequest.vesselSpeedKnots,
         currentRenewablePpaPct: 10,
-        targetRenewablePpaPct: renewablePpaPct,
-        maritimeRoute,
-        foreignCarbonPriceEurPerTco2: foreignCarbonPriceEur
+        targetRenewablePpaPct: deferredCalcRequest.renewablePpaPct,
+        maritimeRoute: deferredCalcRequest.maritimeRoute,
+        foreignCarbonPriceEurPerTco2: deferredCalcRequest.foreignCarbonPriceEurPerTco2
       }),
-    [
-      commodityId,
-      tonnes,
-      reportingYear,
-      euEtsPriceEur,
-      vesselSpeedKnots,
-      renewablePpaPct,
-      maritimeRoute,
-      foreignCarbonPriceEur
-    ]
+    [deferredCalcRequest]
   );
 
   const passport = useMemo(
     () =>
       issueDigitalProductPassport({
-        calculation: calcRequest,
-        importerEori,
-        installationId,
-        verifierAccreditationId
+        calculation: deferredCalcRequest,
+        importerEori: deferredImporterEori,
+        installationId: deferredInstallationId,
+        verifierAccreditationId: deferredVerifierAccreditationId
       }),
-    [calcRequest, importerEori, installationId, verifierAccreditationId]
+    [
+      deferredCalcRequest,
+      deferredImporterEori,
+      deferredInstallationId,
+      deferredVerifierAccreditationId
+    ]
   );
 
   const supplierBenchmark = useMemo(
     () =>
       isDeepOpen
         ? benchmarkSuppliers({
-            commodityFamily: benchmarkFamily,
-            tonnes,
-            reportingYear,
-            dataReportingMode,
-            euEtsPriceEur,
-            vietnamEtsPriceEurPerTco2: vietnamEtsPriceEur,
-            maritimeRoute,
-            vesselSpeedKnots
+            commodityFamily: deferredBenchmarkFamily,
+            tonnes: deferredCalcRequest.tonnes,
+            reportingYear: deferredCalcRequest.reportingYear,
+            dataReportingMode: deferredCalcRequest.dataReportingMode,
+            euEtsPriceEur: deferredCalcRequest.euEtsPriceEur,
+            vietnamEtsPriceEurPerTco2: deferredVietnamEtsPriceEur,
+            maritimeRoute: deferredCalcRequest.maritimeRoute,
+            vesselSpeedKnots: deferredCalcRequest.vesselSpeedKnots
           })
         : null,
-    [
-      isDeepOpen,
-      benchmarkFamily,
-      tonnes,
-      reportingYear,
-      dataReportingMode,
-      euEtsPriceEur,
-      vietnamEtsPriceEur,
-      maritimeRoute,
-      vesselSpeedKnots
-    ]
+    [isDeepOpen, deferredBenchmarkFamily, deferredCalcRequest, deferredVietnamEtsPriceEur]
   );
 
   const supplyQuality = useMemo(
     () =>
       isDeepOpen
         ? evaluateSupplyQuality({
-            commodityFamily: qualityFamily,
-            tonnes,
-            reportingYear,
-            euEtsPriceEur,
-            foreignCarbonPriceEurPerTco2: foreignCarbonPriceEur,
-            secondaryScrapPct: Math.min(secondaryScrapPct, qualityFamily === "steel" ? 90 : 85),
-            pcafTier1Pct: pcafMix.tier1,
-            pcafTier2Pct: pcafMix.tier2,
-            pcafTier3Pct: pcafMix.tier3,
-            pcafTier4Pct: pcafMix.tier4,
-            pcafTier5Pct: pcafMix.tier5
+            commodityFamily: deferredQualityFamily,
+            tonnes: deferredCalcRequest.tonnes,
+            reportingYear: deferredCalcRequest.reportingYear,
+            euEtsPriceEur: deferredCalcRequest.euEtsPriceEur,
+            foreignCarbonPriceEurPerTco2: deferredCalcRequest.foreignCarbonPriceEurPerTco2,
+            secondaryScrapPct: Math.min(
+              deferredSecondaryScrapPct,
+              deferredQualityFamily === "steel" ? 90 : 85
+            ),
+            pcafTier1Pct: deferredPcafMix.tier1,
+            pcafTier2Pct: deferredPcafMix.tier2,
+            pcafTier3Pct: deferredPcafMix.tier3,
+            pcafTier4Pct: deferredPcafMix.tier4,
+            pcafTier5Pct: deferredPcafMix.tier5
           })
         : null,
     [
       isDeepOpen,
-      qualityFamily,
-      tonnes,
-      reportingYear,
-      euEtsPriceEur,
-      foreignCarbonPriceEur,
-      secondaryScrapPct,
-      pcafMix
+      deferredQualityFamily,
+      deferredCalcRequest,
+      deferredSecondaryScrapPct,
+      deferredPcafMix
     ]
   );
 
@@ -388,71 +392,83 @@ export const App: React.FC = () => {
 
   const handleSelectCommodity = (id: CommodityId): void => {
     const profile = getCommodityProfile(id);
-    setCommodityId(id);
-    setRenewablePpaPct(profile.defaultRenewablePpaPct);
-    setForeignCarbonPriceEur(profile.defaultForeignCarbonPriceEur);
+    startTransition(() => {
+      setCommodityId(id);
+      setRenewablePpaPct(profile.defaultRenewablePpaPct);
+      setForeignCarbonPriceEur(profile.defaultForeignCarbonPriceEur);
+    });
   };
 
   const handleChangeQualityFamily = (family: CommodityFamily): void => {
-    setQualityFamily(family);
-    const maxScrap = family === "steel" ? 90 : 85;
-    if (secondaryScrapPct > maxScrap) {
-      setSecondaryScrapPct(maxScrap);
-    }
+    startTransition(() => {
+      setQualityFamily(family);
+      const maxScrap = family === "steel" ? 90 : 85;
+      if (secondaryScrapPct > maxScrap) {
+        setSecondaryScrapPct(maxScrap);
+      }
+    });
   };
 
   const applyHighCarbonScenario = (): void => {
-    setCommodityId("steel-bf-bof");
-    setReportingYear(2026);
-    setDataReportingMode("default");
-    setEuEtsQuarter("Q3_2026");
-    setEuEtsPriceEur(82.32);
-    setRenewablePpaPct(5);
-    setSecondaryScrapPct(10);
-    setForeignCarbonPriceEur(0);
-    setVesselSpeedKnots(20);
-    setMaritimeRoute("cape");
-    setCutawayEnabled(false);
-    setCameraPreset("coastal_overview");
+    startTransition(() => {
+      setCommodityId("steel-bf-bof");
+      setReportingYear(2026);
+      setDataReportingMode("default");
+      setEuEtsQuarter("Q3_2026");
+      setEuEtsPriceEur(82.32);
+      setRenewablePpaPct(5);
+      setSecondaryScrapPct(10);
+      setForeignCarbonPriceEur(0);
+      setVesselSpeedKnots(20);
+      setMaritimeRoute("cape");
+      setCutawayEnabled(false);
+      setCameraPreset("coastal_overview");
+    });
   };
 
   const applyGreenSimulatorAndOpenDpp = (): void => {
-    setCommodityId("steel-green-eaf");
-    setReportingYear(2026);
-    setDataReportingMode("actual");
-    setEuEtsQuarter("Q3_2026");
-    setEuEtsPriceEur(82.32);
-    setRenewablePpaPct(85);
-    setSecondaryScrapPct(65);
-    setForeignCarbonPriceEur(12);
-    setVesselSpeedKnots(14);
-    setMaritimeRoute("suez");
-    setCutawayEnabled(false);
-    setCameraPreset("customs_arch");
-    setIsDeepOpen(true);
-    setActiveDeepModule("dpp_studio");
+    startTransition(() => {
+      setCommodityId("steel-green-eaf");
+      setReportingYear(2026);
+      setDataReportingMode("actual");
+      setEuEtsQuarter("Q3_2026");
+      setEuEtsPriceEur(82.32);
+      setRenewablePpaPct(85);
+      setSecondaryScrapPct(65);
+      setForeignCarbonPriceEur(12);
+      setVesselSpeedKnots(14);
+      setMaritimeRoute("suez");
+      setCutawayEnabled(false);
+      setCameraPreset("customs_arch");
+      setIsDeepOpen(true);
+      setActiveDeepModule("dpp_studio");
+    });
     handleMintReplayProof();
   };
 
   const handlePick3DZone = (zone: StagePickZone): void => {
-    if (zone === "bf_bof_smelter") {
-      setDataReportingMode((prev) => (prev === "actual" ? "default" : "actual"));
-    } else if (zone === "green_h2_wind") {
-      setCommodityId("steel-green-eaf");
-      setRenewablePpaPct(85);
-      setSecondaryScrapPct(65);
-    } else if (zone === "panamax_vessel") {
-      setVesselSpeedKnots((prev) => (prev <= 15 ? 20 : 14));
-    } else if (zone === "customs_dpp_arch") {
-      setCameraPreset("customs_arch");
-      setIsDeepOpen(true);
-      setActiveDeepModule("dpp_studio");
-    }
+    startTransition(() => {
+      if (zone === "bf_bof_smelter") {
+        setDataReportingMode((prev) => (prev === "actual" ? "default" : "actual"));
+      } else if (zone === "green_h2_wind") {
+        setCommodityId("steel-green-eaf");
+        setRenewablePpaPct(85);
+        setSecondaryScrapPct(65);
+      } else if (zone === "panamax_vessel") {
+        setVesselSpeedKnots((prev) => (prev <= 15 ? 20 : 14));
+      } else if (zone === "customs_dpp_arch") {
+        setCameraPreset("customs_arch");
+        setIsDeepOpen(true);
+        setActiveDeepModule("dpp_studio");
+      }
+    });
   };
 
   const openDeepModule = (mod: DeepModuleTab): void => {
-    setIsDeepOpen(true);
-    setActiveDeepModule(mod);
+    startTransition(() => {
+      setIsDeepOpen(true);
+      setActiveDeepModule(mod);
+    });
   };
 
   const isCleanCorridor = calcResult.cbamTaxPerTonneEur <= 15 && dataReportingMode === "actual";
@@ -972,7 +988,7 @@ export const App: React.FC = () => {
           >
             <WorkbenchDeep
               activeModule={activeDeepModule}
-              onSelectModule={setActiveDeepModule}
+              onSelectModule={(mod) => startTransition(() => setActiveDeepModule(mod))}
               calcResult={calcResult}
               commodityId={commodityId}
               tonnes={tonnes}
@@ -1008,7 +1024,9 @@ export const App: React.FC = () => {
               onChangeImporterEori={setImporterEori}
               onChangeInstallationId={setInstallationId}
               onChangeVerifierId={setVerifierAccreditationId}
-              onChangeBenchmarkFamily={setBenchmarkFamily}
+              onChangeBenchmarkFamily={(family) =>
+                startTransition(() => setBenchmarkFamily(family))
+              }
               onChangeVietnamEtsPrice={setVietnamEtsPriceEur}
               onChangeReportingYear={setReportingYear}
               onChangeTonnes={setTonnes}
@@ -1016,12 +1034,16 @@ export const App: React.FC = () => {
               onChangeSecondaryScrapPct={setSecondaryScrapPct}
               onChangePcafMix={setPcafMix}
               onVerifyTier1AndBoost65Scrap={() => {
-                setPcafMix({ tier1: 100, tier2: 0, tier3: 0, tier4: 0, tier5: 0 });
-                setSecondaryScrapPct(65);
+                startTransition(() => {
+                  setPcafMix({ tier1: 100, tier2: 0, tier3: 0, tier4: 0, tier5: 0 });
+                  setSecondaryScrapPct(65);
+                });
               }}
               onLoadUnverifiedStressBaseline={() => {
-                setPcafMix({ tier1: 5, tier2: 5, tier3: 15, tier4: 45, tier5: 30 });
-                setSecondaryScrapPct(10);
+                startTransition(() => {
+                  setPcafMix({ tier1: 5, tier2: 5, tier3: 15, tier4: 45, tier5: 30 });
+                  setSecondaryScrapPct(10);
+                });
               }}
               t={t}
               locale={locale}
