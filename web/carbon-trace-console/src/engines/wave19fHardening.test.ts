@@ -26,6 +26,7 @@ import {
   AudioContextLikeConstructor,
   createNorthSeaAudioFoley
 } from "./northSeaAudioFoley";
+import { clampNorthSeaOrbitCamera } from "../components/NorthSeaDecarbStage3D";
 
 const EMOJI_AND_DINGBAT_RE =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]|\p{Extended_Pictographic}/u;
@@ -403,5 +404,24 @@ describe("Wave 19F Opt-In Procedural Web Audio North Sea Maritime ESG Foley", ()
     expect(() => foley.triggerPhaseChime("cbam_verified")).not.toThrow();
     expect(() => foley.triggerTourStopCue(0)).not.toThrow();
     expect(() => foley.dispose()).not.toThrow();
+  });
+});
+
+describe("Wave 22 360-Degree North Sea Harbor Orbit, Sea-Level Clearance & CAD Controls", () => {
+  it("allows overhead top-down polar tilt, clears rear Maasvlakte dunes & sea surface, and clamps pan target", () => {
+    const seaLow = clampNorthSeaOrbitCamera(0, 0.2, 18, 0.16, 30, 0, 4, 0);
+    expect(seaLow.camY).toBeGreaterThanOrEqual(1.75);
+    expect(seaLow.phi).toBeCloseTo(0.16, 4);
+
+    const rearDune = clampNorthSeaOrbitCamera(0, 2.0, -32, 1.35, 30, 80, -4, -90);
+    expect(rearDune.camY).toBeGreaterThanOrEqual(4.4);
+    expect(rearDune.targetX).toBe(26);
+    expect(rearDune.targetY).toBe(1.2);
+    expect(rearDune.targetZ).toBe(-18);
+
+    expect(stageSourceRaw).toContain("contextmenu");
+    expect(stageSourceRaw).toContain("setPointerCapture");
+    expect(stageSourceRaw).toContain("lastPinchDist");
+    expect(stageSourceRaw).toContain('touchAction = "none"');
   });
 });

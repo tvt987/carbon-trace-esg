@@ -116,6 +116,50 @@ const CAMERA_TARGETS: Record<
   green_h2_wind: { theta: 0.36, phi: 1.17, radius: 19.5, target: [12.5, 4.5, -6.5] }
 };
 
+export interface NorthSeaOrbitClampResult {
+  camY: number;
+  phi: number;
+  radius: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+}
+
+/**
+ * Pure Wave 22 360° Rotterdam Port & Sea-Level Clearance Guard:
+ * widens polar angle for unobstructed top-down harbor masterplan inspection, clamps pan target
+ * across the Maasvlakte quays, and keeps camera safely above the North Sea & rear coastal breakwater.
+ */
+export function clampNorthSeaOrbitCamera(
+  camX: number,
+  camY: number,
+  camZ: number,
+  phi: number,
+  radius: number,
+  targetX: number,
+  targetY: number,
+  targetZ: number,
+  out: NorthSeaOrbitClampResult = {
+    camY: 4,
+    phi: 1.19,
+    radius: 31.4,
+    targetX: 0,
+    targetY: 4.15,
+    targetZ: -4.2
+  }
+): NorthSeaOrbitClampResult {
+  out.phi = Math.max(0.16, Math.min(1.46, phi));
+  out.radius = Math.max(8.5, Math.min(44.0, radius));
+  out.targetX = Math.max(-26, Math.min(26, targetX)) || 0;
+  out.targetY = Math.max(1.2, Math.min(12.0, targetY)) || 0;
+  out.targetZ = Math.max(-18, Math.min(18, targetZ)) || 0;
+
+  const overRearDunes = camZ < -24.0 && Math.abs(camX) < 62.0;
+  const minClearY = overRearDunes ? 4.4 : 1.75;
+  out.camY = Math.max(camY, minClearY);
+  return out;
+}
+
 function createSignboardTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -1495,9 +1539,16 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let isDragging = false;
+    let dragMode: "orbit" | "pan" = "orbit";
+    let activePointerId: number | null = null;
     let dragMovedPx = 0;
     let downX = 0;
     let downY = 0;
+    const activeTouchPointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDist: number | null = null;
+
+    canvas.style.touchAction = "none";
+    canvas.style.cursor = "grab";
 
     const resolveHitZone = (clientX: number, clientY: number): StagePickZone | null => {
       const rect = canvas.getBoundingClientRect();
@@ -1530,14 +1581,59 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       return null;
     };
 
+    const onContextMenu = (ev: MouseEvent): void => {
+      ev.preventDefault();
+    };
+
     const onPointerDown = (ev: PointerEvent): void => {
+      if (ev.pointerType === "touch") {
+        activeTouchPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          isDragging = false;
+          return;
+        }
+      }
+      if (ev.button !== 0 && ev.button !== 1 && ev.button !== 2) return;
       isDragging = true;
+      dragMode = ev.button === 1 || ev.button === 2 || (ev.button === 0 && ev.shiftKey) ? "pan" : "orbit";
+      activePointerId = ev.pointerId;
       dragMovedPx = 0;
       downX = ev.clientX;
       downY = ev.clientY;
+      canvas.style.cursor = "grabbing";
+      try {
+        canvas.setPointerCapture(ev.pointerId);
+      } catch {
+        // Ignore synthetic pointer events
+      }
     };
 
     const onPointerMove = (ev: PointerEvent): void => {
+      if (ev.pointerType === "touch" && activeTouchPointers.has(ev.pointerId)) {
+        activeTouchPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (lastPinchDist !== null && lastPinchDist > 8 && dist > 8) {
+            if (tourRef.current.active) {
+              const next = cancelNorthSeaTour(tourRef.current);
+              tourRef.current = next;
+              setTourState(next);
+            }
+            const deltaR = (lastPinchDist - dist) * 0.085;
+            orbitRef.current.targetRadius = THREE.MathUtils.clamp(
+              orbitRef.current.targetRadius + deltaR,
+              8.5,
+              44.0
+            );
+            renderer.shadowMap.needsUpdate = true;
+          }
+          lastPinchDist = dist;
+          return;
+        }
+      }
       if (isDragging) {
         const dx = ev.clientX - downX;
         const dy = ev.clientY - downY;
@@ -1549,12 +1645,31 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           tourRef.current = next;
           setTourState(next);
         }
-        orbitRef.current.targetTheta -= dx * 0.0055;
-        orbitRef.current.targetPhi = THREE.MathUtils.clamp(
-          orbitRef.current.targetPhi - dy * 0.0045,
-          0.68,
-          1.42
-        );
+        if (dragMode === "pan") {
+          const panScale = 0.0022 * orbitRef.current.radius;
+          const th = orbitRef.current.theta;
+          const rightX = Math.cos(th);
+          const rightZ = -Math.sin(th);
+          const fwdX = -Math.sin(th);
+          const fwdZ = -Math.cos(th);
+          orbitRef.current.targetLookAt.x = THREE.MathUtils.clamp(
+            orbitRef.current.targetLookAt.x - (dx * rightX - dy * fwdX) * panScale,
+            -26,
+            26
+          );
+          orbitRef.current.targetLookAt.z = THREE.MathUtils.clamp(
+            orbitRef.current.targetLookAt.z - (dx * rightZ - dy * fwdZ) * panScale,
+            -18,
+            18
+          );
+        } else {
+          orbitRef.current.targetTheta -= dx * 0.0055;
+          orbitRef.current.targetPhi = THREE.MathUtils.clamp(
+            orbitRef.current.targetPhi - dy * 0.0048,
+            0.16,
+            1.46
+          );
+        }
         renderer.shadowMap.needsUpdate = true;
         return;
       }
@@ -1569,7 +1684,25 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
     };
 
     const onPointerUp = (ev: PointerEvent): void => {
-      if (isDragging && dragMovedPx < 6) {
+      if (ev.pointerType === "touch") {
+        activeTouchPointers.delete(ev.pointerId);
+        if (activeTouchPointers.size < 2) {
+          lastPinchDist = null;
+        }
+      }
+      const wasLeftClick =
+        isDragging && dragMode === "orbit" && dragMovedPx < 6 && ev.type === "pointerup";
+      if (activePointerId === ev.pointerId) {
+        try {
+          canvas.releasePointerCapture(ev.pointerId);
+        } catch {
+          // Ignore if already released
+        }
+        activePointerId = null;
+      }
+      isDragging = false;
+      canvas.style.cursor = "grab";
+      if (wasLeftClick) {
         const actorPhase = resolveHitActorPhase(ev.clientX, ev.clientY);
         if (actorPhase) {
           const next = selectNorthSeaPhase(activityRef.current, actorPhase);
@@ -1585,7 +1718,6 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           }
         }
       }
-      isDragging = false;
     };
 
     // Rule 12 CRITICAL: NEVER call preventDefault() on bare mouse wheel!
@@ -1603,14 +1735,16 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       orbitRef.current.targetRadius = THREE.MathUtils.clamp(
         orbitRef.current.targetRadius + step,
         8.5,
-        42.0
+        44.0
       );
       renderer.shadowMap.needsUpdate = true;
     };
 
+    canvas.addEventListener("contextmenu", onContextMenu);
     canvas.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
 
     // -------------------------------------------------------------------------
@@ -1657,6 +1791,14 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       renewablePpaPct: 10,
       turbineBoostFactor: 1.0,
       phase: "co2_tanker"
+    };
+    const orbitClampScratch: NorthSeaOrbitClampResult = {
+      camY: 4,
+      phi: 1.19,
+      radius: 31.4,
+      targetX: 0,
+      targetY: 4.15,
+      targetZ: -4.2
     };
 
     const publishLiveMetrics = (disposedFlag: boolean): void => {
@@ -1798,12 +1940,22 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       }
 
       const sinPhi = Math.sin(orb.phi);
-      camera.position.set(
-        orb.lookAt.x + orb.radius * sinPhi * Math.sin(orb.theta),
-        orb.lookAt.y + orb.radius * Math.cos(orb.phi),
-        orb.lookAt.z + orb.radius * sinPhi * Math.cos(orb.theta)
+      const rawCamX = orb.lookAt.x + orb.radius * sinPhi * Math.sin(orb.theta);
+      const rawCamY = orb.lookAt.y + orb.radius * Math.cos(orb.phi);
+      const rawCamZ = orb.lookAt.z + orb.radius * sinPhi * Math.cos(orb.theta);
+      const clampedCam = clampNorthSeaOrbitCamera(
+        rawCamX,
+        rawCamY,
+        rawCamZ,
+        orb.phi,
+        orb.radius,
+        orb.lookAt.x,
+        orb.lookAt.y,
+        orb.lookAt.z,
+        orbitClampScratch
       );
-      camera.lookAt(orb.lookAt);
+      camera.position.set(rawCamX, clampedCam.camY, rawCamZ);
+      camera.lookAt(clampedCam.targetX, clampedCam.targetY, clampedCam.targetZ);
 
       // Couple live CBAM domain physics directly to shaders & instanced assemblies
       const isGreenRoute =
@@ -1996,9 +2148,11 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
       window.removeEventListener("tvt:pause-bg-webgl", onBgPause);
       resizeObs?.disconnect();
       io?.disconnect();
+      canvas.removeEventListener("contextmenu", onContextMenu);
       canvas.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
       canvas.removeEventListener("wheel", onWheel);
 
       if (gl2 && pendingFence) {
@@ -2416,8 +2570,8 @@ export const NorthSeaDecarbStage3D: React.FC<NorthSeaDecarbStage3DProps> = ({
           </span>
           <span className="stage-legend-hint">
             {locale === "vi"
-              ? "Nhấp 3D để tương tác · Kéo xoay · Ctrl+Cuộn thu phóng"
-              : "Click 3D Twin · Drag Orbit · Ctrl+Scroll Zoom"}
+              ? "Nhấp 3D · Kéo xoay 360° · Chuột phải dịch chuyển · Ctrl+Cuộn thu phóng"
+              : "Click 3D · Drag 360° Orbit · Right-Drag Pan · Ctrl+Scroll Zoom"}
           </span>
         </div>
       </div>
